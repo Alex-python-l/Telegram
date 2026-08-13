@@ -1,9 +1,8 @@
 export const LANGUAGE_STORAGE_KEY = "tele-api-language";
 
 export const LANGUAGE_OPTIONS = Object.freeze([
-  { value: "auto", label: "跟随系统" },
-  { value: "zh-CN", label: "简体中文" },
   { value: "en", label: "English" },
+  { value: "zh-CN", label: "简体中文" },
   { value: "ja", label: "日本語" },
   { value: "ru", label: "Русский" },
 ]);
@@ -116,6 +115,7 @@ export const JA_MESSAGES = Object.freeze({
   "撤销": "無効化",
   "还没有 API Key": "APIキーはまだありません",
   "创建后即可通过统一网关调用三个 AI 产品。": "作成すると、統一ゲートウェイから3つのAI製品を利用できます。",
+  "创建后即可通过统一网关调用多种 AI 模型。": "作成すると、統一ゲートウェイから複数のAIモデルを利用できます。",
   "{amount} 额度": "{amount} クレジット",
   "推荐": "おすすめ",
   "公网控制台": "公開コンソール",
@@ -172,6 +172,28 @@ export const JA_MESSAGES = Object.freeze({
   "控制台连接失败": "コンソールに接続できません",
   "重新加载": "再読み込み",
   "🚀 Tele API 中转站现已开放\n\n一个 Telegram Bot 即可使用 DeepSeek、Claude 与 OpenAI，支持余额、用量和 API Key 控制台。点击下方按钮创建你的 AI 助手。": "🚀 Tele API リレーを公開しました\n\n1つのTelegram BotでDeepSeek、Claude、OpenAIを利用でき、残高、使用量、APIキーを管理できます。下のボタンからAIアシスタントを作成してください。",
+  "一个账户，连接多家领先 AI。": "1つのアカウントで主要なAIモデルに接続。",
+  "多模型目录": "マルチモデルカタログ",
+  "查找最适合当前任务的模型": "タスクに最適なモデルを探す",
+  "搜索模型或提供商": "モデルまたはプロバイダーを検索",
+  "模型分类": "モデルカテゴリ",
+  "精选": "おすすめ",
+  "推理": "推論",
+  "快速": "高速",
+  "编程": "コーディング",
+  "长上下文": "長いコンテキスト",
+  "图像": "画像",
+  "视频": "動画",
+  "暂无匹配模型": "一致するモデルはありません",
+  "尝试其他关键词或分类。": "別のキーワードまたはカテゴリをお試しください。",
+  "文本": "テキスト",
+  "多模态": "マルチモーダル",
+  "仅 API": "APIのみ",
+  "通过 API Key 调用": "APIキーで利用",
+  "该模型仅支持通过 API Key 调用，不能设为对话模型。": "このモデルはAPIキー経由でのみ利用でき、チャットモデルには設定できません。",
+  "视频模型仅支持通过 API Key 调用，不能设为对话模型。": "動画モデルはAPIキー経由でのみ利用でき、チャットモデルには設定できません。",
+  "输入 {input} · 输出 {output}": "入力 {input} · 出力 {output}",
+  "按生成量计费": "生成量に応じて課金",
 });
 
 export const RU_MESSAGES = Object.freeze({
@@ -282,6 +304,7 @@ export const RU_MESSAGES = Object.freeze({
   "撤销": "Отозвать",
   "还没有 API Key": "API-ключей пока нет",
   "创建后即可通过统一网关调用三个 AI 产品。": "Создайте ключ, чтобы обращаться к трём ИИ-продуктам через единый шлюз.",
+  "创建后即可通过统一网关调用多种 AI 模型。": "Создайте ключ, чтобы обращаться к нескольким моделям ИИ через единый шлюз.",
   "{amount} 额度": "{amount} кредитов",
   "推荐": "Рекомендуем",
   "公网控制台": "Публичная панель",
@@ -338,6 +361,28 @@ export const RU_MESSAGES = Object.freeze({
   "控制台连接失败": "Не удалось подключиться к панели",
   "重新加载": "Перезагрузить",
   "🚀 Tele API 中转站现已开放\n\n一个 Telegram Bot 即可使用 DeepSeek、Claude 与 OpenAI，支持余额、用量和 API Key 控制台。点击下方按钮创建你的 AI 助手。": "🚀 Шлюз Tele API уже доступен\n\nИспользуйте DeepSeek, Claude и OpenAI через одного Telegram-бота с управлением балансом, использованием и API-ключами. Нажмите кнопку ниже, чтобы создать ИИ-помощника.",
+  "一个账户，连接多家领先 AI。": "Один аккаунт для ведущих моделей ИИ.",
+  "多模型目录": "Каталог моделей",
+  "查找最适合当前任务的模型": "Найдите модель для своей задачи",
+  "搜索模型或提供商": "Поиск модели или провайдера",
+  "模型分类": "Категории моделей",
+  "精选": "Избранное",
+  "推理": "Рассуждения",
+  "快速": "Быстрые",
+  "编程": "Код",
+  "长上下文": "Длинный контекст",
+  "图像": "Изображения",
+  "视频": "Видео",
+  "暂无匹配模型": "Подходящих моделей нет",
+  "尝试其他关键词或分类。": "Попробуйте другой запрос или категорию.",
+  "文本": "Текст",
+  "多模态": "Мультимодальные",
+  "仅 API": "Только API",
+  "通过 API Key 调用": "Доступ по API-ключу",
+  "该模型仅支持通过 API Key 调用，不能设为对话模型。": "Эта модель доступна только по API-ключу и не может быть выбрана для чата.",
+  "视频模型仅支持通过 API Key 调用，不能设为对话模型。": "Видеомодели доступны только по API-ключу и не могут быть выбраны для чата.",
+  "输入 {input} · 输出 {output}": "Ввод {input} · вывод {output}",
+  "按生成量计费": "Оплата за генерацию",
 });
 
 export function normalizeLocale(value) {
@@ -350,16 +395,17 @@ export function normalizeLocale(value) {
 
 export function normalizeLanguagePreference(value) {
   const tag = String(value || "").trim().replace(/_/g, "-").toLowerCase();
-  if (!tag || tag === "auto") return "auto";
+  if (!tag || tag === "auto") return "en";
   if (!["zh", "en", "ja", "ru"].some((prefix) => tag === prefix || tag.startsWith(`${prefix}-`))) {
-    return "auto";
+    return "en";
   }
   return normalizeLocale(tag);
 }
 
-export function resolveLocale({ preference = "auto", telegramLocale, browserLocales = [] } = {}) {
-  const normalizedPreference = normalizeLanguagePreference(preference);
-  if (normalizedPreference !== "auto") return normalizedPreference;
-  const candidates = [telegramLocale, ...(Array.isArray(browserLocales) ? browserLocales : [browserLocales])];
-  return normalizeLocale(candidates.find((value) => String(value || "").trim()) || "en");
+export function resolveLocale({ preference = "en" } = {}) {
+  return normalizeLanguagePreference(preference);
+}
+
+export function isLanguageLaunchRoute(value) {
+  return String(value || "").trim().toLowerCase() === "language";
 }

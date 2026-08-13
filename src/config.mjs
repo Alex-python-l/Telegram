@@ -36,6 +36,11 @@ function int(value, fallback) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+function decimal(value, fallback) {
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
 function normalizeWebhookPath(value) {
   const path = String(value || "").trim();
   if (!path) return "/telegram/webhook";
@@ -147,7 +152,77 @@ export function loadConfig(overrides = {}) {
     mockProviders:
       overrides.mockProviders === true ||
       first(process.env.MOCK_PROVIDERS, project.MOCK_PROVIDERS).toLowerCase() === "true",
+    ofoxWebhookSecret: first(
+      overrides.ofoxWebhookSecret,
+      process.env.OFOX_WEBHOOK_SECRET,
+      project.OFOX_WEBHOOK_SECRET,
+    ),
+    videoReconcileIntervalMs: int(
+      first(overrides.videoReconcileIntervalMs, process.env.VIDEO_RECONCILE_INTERVAL_MS, project.VIDEO_RECONCILE_INTERVAL_MS),
+      30_000,
+    ),
+    videoReconcileStaleMs: int(
+      first(overrides.videoReconcileStaleMs, process.env.VIDEO_RECONCILE_STALE_MS, project.VIDEO_RECONCILE_STALE_MS),
+      15_000,
+    ),
+    videoReconcileBatchSize: int(
+      first(overrides.videoReconcileBatchSize, process.env.VIDEO_RECONCILE_BATCH_SIZE, project.VIDEO_RECONCILE_BATCH_SIZE),
+      50,
+    ),
+    videoReconcileRequestGapMs: int(
+      first(overrides.videoReconcileRequestGapMs, process.env.VIDEO_RECONCILE_REQUEST_GAP_MS, project.VIDEO_RECONCILE_REQUEST_GAP_MS),
+      250,
+    ),
+    pricing: {
+      usdCny: decimal(
+        first(overrides.usdCny, process.env.OFOX_USD_CNY, project.OFOX_USD_CNY),
+        7.2,
+      ),
+      textMarkup: decimal(
+        first(overrides.textMarkup, process.env.TEXT_PRICE_MARKUP, project.TEXT_PRICE_MARKUP),
+        1.25,
+      ),
+      mediaMarkup: decimal(
+        first(overrides.mediaMarkup, process.env.MEDIA_PRICE_MARKUP, project.MEDIA_PRICE_MARKUP),
+        1.3,
+      ),
+      videoReserveMultiplier: decimal(
+        first(
+          overrides.videoReserveMultiplier,
+          process.env.VIDEO_RESERVE_MULTIPLIER,
+          project.VIDEO_RESERVE_MULTIPLIER,
+        ),
+        1.2,
+      ),
+    },
+    agent: {
+      maxSteps: int(first(overrides.agentMaxSteps, process.env.AGENT_MAX_STEPS, project.AGENT_MAX_STEPS), 6),
+      maxCostUsd: decimal(
+        first(overrides.agentMaxCostUsd, process.env.AGENT_MAX_COST_USD, project.AGENT_MAX_COST_USD),
+        0.25,
+      ),
+    },
     providers: {
+      ofox: {
+        apiKey: first(
+          overrides.ofoxApiKey,
+          process.env.OFOX_API_KEY,
+          project.OFOX_API_KEY,
+          secrets.OFOX_API_KEY,
+        ),
+        baseUrl: first(
+          overrides.ofoxBaseUrl,
+          process.env.OFOX_BASE_URL,
+          project.OFOX_BASE_URL,
+          "https://api.ofox.ai/v1",
+        ).replace(/\/$/, ""),
+        model: first(
+          overrides.ofoxModel,
+          process.env.OFOX_DEFAULT_MODEL,
+          project.OFOX_DEFAULT_MODEL,
+          "deepseek/deepseek-v4-flash",
+        ),
+      },
       deepseek: {
         apiKey: first(
           overrides.deepSeekApiKey,
@@ -215,12 +290,19 @@ export function loadConfig(overrides = {}) {
     },
   };
 
-  return { ...config, ...overrides, providers: { ...config.providers, ...overrides.providers } };
+  return {
+    ...config,
+    ...overrides,
+    pricing: { ...config.pricing, ...overrides.pricing },
+    agent: { ...config.agent, ...overrides.agent },
+    providers: { ...config.providers, ...overrides.providers },
+  };
 }
 
 export function getConfigurationStatus(config) {
   return {
     telegram: Boolean(config.telegramToken),
+    ofox: Boolean(config.providers.ofox.apiKey),
     deepseek: Boolean(config.providers.deepseek.apiKey),
     anthropic: Boolean(config.providers.anthropic.apiKey),
     openai: Boolean(config.providers.openai.apiKey),

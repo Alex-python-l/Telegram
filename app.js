@@ -2,8 +2,8 @@ import {
   JA_MESSAGES,
   LANGUAGE_STORAGE_KEY,
   RU_MESSAGES,
+  isLanguageLaunchRoute,
   normalizeLanguagePreference,
-  normalizeLocale,
   resolveLocale,
 } from "./src/i18n.mjs";
 
@@ -116,6 +116,7 @@ const EN_MESSAGES = Object.freeze({
   "撤销": "Revoke",
   "还没有 API Key": "No API keys yet",
   "创建后即可通过统一网关调用三个 AI 产品。": "Create a key to access all three AI products through one gateway.",
+  "创建后即可通过统一网关调用多种 AI 模型。": "Create a key to access multiple AI models through one gateway.",
   "{amount} 额度": "{amount} credits",
   "推荐": "Recommended",
   "公网控制台": "Public console",
@@ -171,27 +172,41 @@ const EN_MESSAGES = Object.freeze({
   "当前是浏览器预览；真实数据请从 Bot 内打开": "Browser preview only. Open from the bot to use live data.",
   "控制台连接失败": "Could not connect to the console",
   "重新加载": "Reload",
-  "🚀 Tele API 中转站现已开放\n\n一个 Telegram Bot 即可使用 DeepSeek、Claude 与 OpenAI，支持余额、用量和 API Key 控制台。点击下方按钮创建你的 AI 助手。": "🚀 Tele API Relay is now live\n\nUse DeepSeek, Claude and OpenAI through one Telegram bot, with balance, usage and API key management. Tap below to create your AI assistant."
+  "🚀 Tele API 中转站现已开放\n\n一个 Telegram Bot 即可使用 DeepSeek、Claude 与 OpenAI，支持余额、用量和 API Key 控制台。点击下方按钮创建你的 AI 助手。": "🚀 Tele API Relay is now live\n\nUse DeepSeek, Claude and OpenAI through one Telegram bot, with balance, usage and API key management. Tap below to create your AI assistant.",
+  "一个账户，连接多家领先 AI。": "One account for leading AI models.",
+  "多模型目录": "Model catalog",
+  "查找最适合当前任务的模型": "Find the right model for every task",
+  "搜索模型或提供商": "Search models or providers",
+  "模型分类": "Model categories",
+  "精选": "Featured",
+  "推理": "Reasoning",
+  "快速": "Fast",
+  "编程": "Coding",
+  "长上下文": "Long Context",
+  "图像": "Image",
+  "视频": "Video",
+  "暂无匹配模型": "No matching models",
+  "尝试其他关键词或分类。": "Try another keyword or category.",
+  "文本": "Text",
+  "多模态": "Multimodal",
+  "仅 API": "API ONLY",
+  "通过 API Key 调用": "Use with an API key",
+  "该模型仅支持通过 API Key 调用，不能设为对话模型。": "This model is API-only and cannot be selected for chat.",
+  "视频模型仅支持通过 API Key 调用，不能设为对话模型。": "Video models are API-only and cannot be selected for chat.",
+  "输入 {input} · 输出 {output}": "Input {input} · output {output}",
+  "按生成量计费": "Usage-based generation pricing",
 });
 
 function readLanguagePreference() {
   try {
     return normalizeLanguagePreference(localStorage.getItem(LANGUAGE_STORAGE_KEY));
   } catch {
-    return "auto";
+    return "en";
   }
 }
 
 function detectLocale(preference) {
-  const queryLocale = new URLSearchParams(window.location.search).get("lang");
-  const telegramLocale = telegram?.initDataUnsafe?.user?.language_code;
-  if (preference !== "auto") return resolveLocale({ preference });
-  if (queryLocale && queryLocale !== "auto") return normalizeLocale(queryLocale);
-  return resolveLocale({
-    preference,
-    telegramLocale,
-    browserLocales: navigator.languages?.length ? navigator.languages : [navigator.language],
-  });
+  return resolveLocale({ preference });
 }
 
 const languagePreference = readLanguagePreference();
@@ -203,7 +218,16 @@ const ACTIVE_MESSAGES = activeLocale === "ja"
     : activeLocale === "en"
       ? EN_MESSAGES
       : Object.freeze({});
-const state = { data: null, admin: null, preview: false, page: "home", newSecret: "", locale: activeLocale };
+const state = {
+  data: null,
+  admin: null,
+  preview: false,
+  page: "home",
+  newSecret: "",
+  locale: activeLocale,
+  modelCategory: "featured",
+  modelSearch: "",
+};
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 let toastTimer;
@@ -222,13 +246,49 @@ function initializeLanguageControl() {
     try {
       localStorage.setItem(LANGUAGE_STORAGE_KEY, preference);
     } catch {
-      // Reloading still applies query/system detection when storage is unavailable.
+      // The selected language still applies for this reload when storage is unavailable.
     }
     const url = new URL(window.location.href);
     url.searchParams.delete("lang");
+    if (isLanguageLaunchRoute(url.searchParams.get("page"))) url.searchParams.delete("page");
     window.history.replaceState(null, "", url);
+    const preferenceUrl = new URL("api/preferences", document.baseURI);
+    void fetch(preferenceUrl, {
+      method: "POST",
+      keepalive: true,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Telegram-Init-Data": telegram?.initData || "",
+      },
+      body: JSON.stringify({ locale: preference }),
+    }).catch(() => undefined);
     window.location.reload();
   });
+}
+
+function expandLanguageControl() {
+  const control = $(".language-control");
+  const select = $("#languageSelect");
+  if (!control || !select) return;
+  control.classList.add("expanded");
+  control.setAttribute("aria-expanded", "true");
+  select.size = 4;
+  requestAnimationFrame(() => {
+    control.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    try {
+      select.focus({ preventScroll: true });
+    } catch {
+      select.focus();
+    }
+  });
+  select.addEventListener("blur", () => {
+    window.setTimeout(() => {
+      if (control.contains(document.activeElement)) return;
+      control.classList.remove("expanded");
+      control.setAttribute("aria-expanded", "false");
+      select.removeAttribute("size");
+    }, 120);
+  }, { once: true });
 }
 
 function applyLocale() {
@@ -352,6 +412,9 @@ function previewData() {
         description: t("中文快速问答，响应快、费用低"),
         enabled: true,
         available: true,
+        modality: "text",
+        featured: true,
+        categories: ["featured", "fast", "reasoning"],
         inputCnyPerMillion: 2,
         outputCnyPerMillion: 8,
       },
@@ -365,6 +428,9 @@ function previewData() {
         description: t("长文本、分析与自然写作"),
         enabled: true,
         available: true,
+        modality: "text",
+        featured: true,
+        categories: ["featured", "reasoning", "long-context"],
         inputCnyPerMillion: 25,
         outputCnyPerMillion: 125,
       },
@@ -378,8 +444,55 @@ function previewData() {
         description: t("通用推理、知识问答与代码"),
         enabled: true,
         available: true,
+        modality: "text",
+        featured: true,
+        categories: ["featured", "fast", "coding"],
         inputCnyPerMillion: 5,
         outputCnyPerMillion: 25,
+      },
+      {
+        id: "gemini-pro",
+        provider: "google",
+        name: "Gemini 2.5 Pro",
+        shortName: "Gemini",
+        model: "google/gemini-2.5-pro",
+        icon: "GM",
+        description: "Long-context reasoning with multimodal input",
+        enabled: true,
+        available: true,
+        modality: ["text", "image"],
+        categories: ["reasoning", "long-context", "image"],
+        inputCnyPerMillion: 9,
+        outputCnyPerMillion: 72,
+      },
+      {
+        id: "qwen-coder",
+        provider: "alibaba",
+        name: "Qwen Coder",
+        shortName: "Qwen",
+        model: "qwen/qwen3-coder",
+        icon: "QW",
+        description: "Fast coding, debugging and agentic workflows",
+        enabled: true,
+        available: true,
+        modality: "text",
+        categories: ["fast", "coding", "long-context"],
+        inputCnyPerMillion: 4,
+        outputCnyPerMillion: 16,
+      },
+      {
+        id: "seedance-2",
+        provider: "bytedance",
+        name: "Seedance 2.0",
+        shortName: "Seedance",
+        model: "bytedance/seedance-2.0",
+        icon: "SD",
+        description: "Text, image and reference-guided video generation",
+        enabled: true,
+        available: true,
+        modality: "video",
+        apiOnly: true,
+        categories: ["video"],
       },
     ],
     recentUsage: [
@@ -430,23 +543,143 @@ function productById(id) {
   };
 }
 
+const MODEL_CATEGORIES = Object.freeze([
+  { id: "featured", label: "精选" },
+  { id: "reasoning", label: "推理" },
+  { id: "fast", label: "快速" },
+  { id: "coding", label: "编程" },
+  { id: "long-context", label: "长上下文" },
+  { id: "image", label: "图像" },
+  { id: "video", label: "视频" },
+]);
+
+function normalizedProductModalities(product) {
+  const source = product.modality ?? product.modalities ?? product.outputModality ?? "text";
+  const declared = [
+    ...(Array.isArray(product.inputModalities) ? product.inputModalities : []),
+    ...(Array.isArray(product.outputModalities) ? product.outputModalities : []),
+  ];
+  const values = declared.length
+    ? declared
+    : Array.isArray(source)
+      ? source
+      : typeof source === "object" && source
+        ? [...(Array.isArray(source.input) ? source.input : []), ...(Array.isArray(source.output) ? source.output : [])]
+        : String(source).split(/[^a-z0-9]+/i);
+  const normalized = values
+    .map((value) => String(value || "").trim().toLowerCase())
+    .filter(Boolean);
+  return normalized.length ? [...new Set(normalized)] : ["text"];
+}
+
+function normalizedProductCategories(product) {
+  const raw = [product.category, ...(Array.isArray(product.categories) ? product.categories : []), ...(Array.isArray(product.tags) ? product.tags : [])]
+    .flatMap((value) => String(value || "").toLowerCase().split(/[,+/]/))
+    .map((value) => value.trim().replace(/[ _]+/g, "-"))
+    .filter(Boolean);
+  const capabilities = Array.isArray(product.capabilities)
+    ? product.capabilities.map((value) => String(value).toLowerCase().replace(/[ _]+/g, "-"))
+    : [];
+  const categories = new Set([...raw, ...capabilities]);
+  const modalities = normalizedProductModalities(product);
+  const searchText = [product.id, product.name, product.shortName, product.model, product.description]
+    .map((value) => String(value || "").toLowerCase())
+    .join(" ");
+  if (product.featured === true) categories.add("featured");
+  if (product.reasoning === true) categories.add("reasoning");
+  if (product.fast === true) categories.add("fast");
+  if (product.coding === true) categories.add("coding");
+  if (product.longContext === true || product.long_context === true) categories.add("long-context");
+  if (/\b(reason|reasoning|thinking)\b/.test(searchText)) categories.add("reasoning");
+  if (/\b(fast|flash|mini|haiku|lightning|turbo)\b/.test(searchText)) categories.add("fast");
+  if (/\b(code|coder|coding|programming)\b/.test(searchText)) categories.add("coding");
+  if (/long[ -]?context/.test(searchText) || Number(product.inputSchema?.contextLength || product.contextLength) >= 128_000) categories.add("long-context");
+  if (modalities.includes("image")) categories.add("image");
+  if (modalities.includes("video")) categories.add("video");
+  const hasDiscoveryMetadata = product.featured !== undefined || product.category || product.categories || product.tags || product.capabilities || product.modality || product.modalities;
+  if (!hasDiscoveryMetadata) categories.add("featured");
+  return categories;
+}
+
+function isApiOnlyProduct(product) {
+  return Boolean(product.apiOnly || product.api_only || normalizedProductModalities(product).includes("video"));
+}
+
+function isSelectableProduct(product) {
+  return product.available !== false && product.enabled !== false && !isApiOnlyProduct(product);
+}
+
+function apiOnlySelectionMessage(product) {
+  const isVideo = normalizedProductModalities(product).includes("video") || normalizedProductCategories(product).has("video");
+  return t(isVideo
+    ? "视频模型仅支持通过 API Key 调用，不能设为对话模型。"
+    : "该模型仅支持通过 API Key 调用，不能设为对话模型。");
+}
+
+function modalityLabel(product) {
+  const modalities = normalizedProductModalities(product);
+  if (modalities.includes("video")) return t("视频");
+  if (modalities.includes("image") && modalities.includes("text")) return t("多模态");
+  if (modalities.includes("image")) return t("图像");
+  return t("文本");
+}
+
+function productPricingLabel(product) {
+  if (normalizedProductModalities(product).includes("video")) return t("按生成量计费");
+  const input = Number(product.inputCnyPerMillion);
+  const output = Number(product.outputCnyPerMillion);
+  if (!Number.isFinite(input) || !Number.isFinite(output)) return "";
+  return t("输入 {input} · 输出 {output}", {
+    input: `¥${input}/M`,
+    output: `¥${output}/M`,
+  });
+}
+
+function renderModelCategories() {
+  const rail = $("#modelCategories");
+  if (!rail) return;
+  rail.innerHTML = MODEL_CATEGORIES.map((category) =>
+    '<button class="model-category ' + (category.id === state.modelCategory ? "active" : "") +
+    '" type="button" data-model-category="' + category.id + '" aria-pressed="' +
+    String(category.id === state.modelCategory) + '">' + escapeHtml(t(category.label)) + "</button>"
+  ).join("");
+}
+
 function renderProducts() {
-  $("#productGrid").innerHTML = state.data.products.map((product) => {
+  renderModelCategories();
+  const grid = $("#productGrid");
+  const previousScroll = grid.scrollLeft;
+  const query = state.modelSearch.trim().toLocaleLowerCase(activeLocale);
+  const products = state.data.products.filter((product) => {
+    if (!normalizedProductCategories(product).has(state.modelCategory)) return false;
+    if (!query) return true;
+    return [product.name, product.shortName, product.model, product.provider, t(product.description)]
+      .some((value) => String(value || "").toLocaleLowerCase(activeLocale).includes(query));
+  });
+  grid.innerHTML = products.length ? products.map((product) => {
     const selected = product.id === state.data.user.selectedProductId;
-    return '<button class="product-card ' +
+    const selectable = isSelectableProduct(product);
+    const apiOnly = isApiOnlyProduct(product);
+    const element = selectable ? "button" : "article";
+    const pricing = productPricingLabel(product);
+    return '<' + element + ' class="product-card ' +
       (selected ? "selected " : "") +
-      (product.available ? "" : "disabled") +
-      '" data-select-product="' + escapeHtml(product.id) + '"' +
-      (product.available ? "" : " disabled") + ">" +
-      '<span class="product-icon ' + escapeHtml(product.provider) + '">' +
-      escapeHtml(product.icon) + "</span>" +
-      '<span class="product-copy"><strong>' + escapeHtml(product.name) +
-      "</strong><small>" + escapeHtml(t(product.description)) +
-      "</small><code>" + escapeHtml(product.model) + "</code></span>" +
-      '<span class="product-state">' +
-      (selected ? t("使用中") : product.available ? t("选择") : t("未配置")) +
-      "</span></button>";
-  }).join("");
+      (!selectable ? "disabled " : "") + (apiOnly ? "api-only " : "") +
+      '"' + (selectable ? ' type="button" data-select-product="' + escapeHtml(product.id) + '" aria-pressed="' + String(selected) + '"' : ' aria-disabled="true" data-api-only-product="' + (apiOnly ? escapeHtml(product.id) : "") + '"') + ">" +
+      '<span class="product-card-head"><span class="product-icon ' + escapeHtml(product.provider) + '">' +
+      escapeHtml(product.icon || "AI") + '</span><span class="product-title"><strong>' + escapeHtml(product.name) +
+      '</strong><small>' + escapeHtml(product.provider || "AI") + '</small></span>' +
+      (apiOnly ? '<span class="api-only-badge">' + escapeHtml(t("仅 API")) + '</span>' : "") + '</span>' +
+      '<span class="model-tags"><span>' + escapeHtml(modalityLabel(product)) + '</span>' +
+      (product.featured ? '<span>' + escapeHtml(t("精选")) + '</span>' : "") + '</span>' +
+      '<span class="product-description">' + escapeHtml(t(product.description || "")) + '</span>' +
+      '<code class="product-model">' + escapeHtml(product.model) + '</code>' +
+      '<span class="product-card-foot"><small>' + escapeHtml(pricing) + '</small><span class="product-state">' +
+      escapeHtml(selected ? t("使用中") : apiOnly ? t("通过 API Key 调用") : selectable ? t("选择") : t("未配置")) +
+      "</span></span></" + element + ">";
+  }).join("") : '<div class="empty-state model-empty"><strong>' + escapeHtml(t("暂无匹配模型")) +
+    '</strong><p>' + escapeHtml(t("尝试其他关键词或分类。")) + '</p></div>';
+  grid.scrollLeft = Math.min(previousScroll, grid.scrollWidth);
 }
 
 function usageRow(item, compact = false) {
@@ -514,7 +747,7 @@ function renderUser() {
       "</code><small>" + escapeHtml(t("创建于 {date}", { date: new Date(key.createdAt).toLocaleDateString(activeLocale) })) +
       '</small></span><button data-revoke-key="' + escapeHtml(key.id) + '">' + escapeHtml(t("撤销")) + '</button></article>'
     ).join("")
-    : '<div class="empty-state"><strong>' + escapeHtml(t("还没有 API Key")) + '</strong><p>' + escapeHtml(t("创建后即可通过统一网关调用三个 AI 产品。")) + '</p></div>';
+    : '<div class="empty-state"><strong>' + escapeHtml(t("还没有 API Key")) + '</strong><p>' + escapeHtml(t("创建后即可通过统一网关调用多种 AI 模型。")) + '</p></div>';
   $("#packGrid").innerHTML = state.data.topupPacks.map((pack, index) =>
     '<button class="pack-card ' + (index === 1 ? "recommended" : "") +
     '" data-topup-pack="' + escapeHtml(pack.id) + '"><span>' + escapeHtml(t(pack.label)) +
@@ -688,6 +921,11 @@ function setPage(page) {
 }
 
 async function selectProduct(productId) {
+  const product = state.data.products.find((item) => item.id === productId);
+  if (!product || !isSelectableProduct(product)) {
+    if (product && isApiOnlyProduct(product)) showToast(apiOnlySelectionMessage(product), "error");
+    return;
+  }
   haptic("medium");
   if (state.preview) {
     state.data.user.selectedProductId = productId;
@@ -767,6 +1005,22 @@ document.addEventListener("click", async (event) => {
   if (product) {
     return selectProduct(product.dataset.selectProduct)
       .catch((error) => showToast(error.message, "error"));
+  }
+
+  const apiOnlyProduct = event.target.closest("[data-api-only-product]");
+  if (apiOnlyProduct?.dataset.apiOnlyProduct) {
+    haptic();
+    const product = state.data.products.find((item) => item.id === apiOnlyProduct.dataset.apiOnlyProduct);
+    showToast(product ? apiOnlySelectionMessage(product) : t("该模型仅支持通过 API Key 调用，不能设为对话模型。"), "error");
+    return;
+  }
+
+  const category = event.target.closest("[data-model-category]");
+  if (category) {
+    state.modelCategory = category.dataset.modelCategory;
+    renderProducts();
+    haptic();
+    return;
   }
 
   const pack = event.target.closest("[data-topup-pack]");
@@ -867,9 +1121,43 @@ function initializeTelegram() {
   document.documentElement.dataset.theme = telegram.colorScheme || "dark";
 }
 
+function initializeModelCatalog() {
+  const search = $("#modelSearch");
+  if (!search) return;
+  search.addEventListener("input", () => {
+    state.modelSearch = search.value;
+    renderProducts();
+  });
+}
+
+function applyInitialRoute() {
+  const requestedPage = new URLSearchParams(window.location.search).get("page");
+  if (isLanguageLaunchRoute(requestedPage)) {
+    setPage("home");
+    expandLanguageControl();
+    return;
+  }
+  if (requestedPage === "keys") {
+    setPage("keys");
+    return;
+  }
+  if (requestedPage !== "models") return;
+  setPage("home");
+  requestAnimationFrame(() => {
+    const catalog = $("#modelCatalog");
+    catalog?.scrollIntoView({ behavior: "smooth", block: "start" });
+    try {
+      catalog?.focus({ preventScroll: true });
+    } catch {
+      catalog?.focus();
+    }
+  });
+}
+
 async function initialize() {
   applyLocale();
   initializeLanguageControl();
+  initializeModelCatalog();
   initializeTelegram();
   try {
     if (!telegram?.initData) throw new Error("no-telegram-context");
@@ -890,6 +1178,7 @@ async function initialize() {
   }
   renderUser();
   $("#loading").classList.add("hidden");
+  applyInitialRoute();
 }
 
 initialize();

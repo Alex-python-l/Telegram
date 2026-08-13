@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { BillingError, BillingService } from "./src/billing.mjs";
 import { loadConfig } from "./src/config.mjs";
 import { getProviderTarget, ProviderGateway } from "./src/providers.mjs";
-import { formatCny, TOPUP_PACKS } from "./src/products.mjs";
+import { formatCny, isTextProduct, TOPUP_PACKS } from "./src/products.mjs";
 import { createStore } from "./src/store.mjs";
 import { parsePaymentPayload, TelegramClient } from "./src/telegram-client.mjs";
 
@@ -11,9 +11,78 @@ const MESSAGE_LIMIT = 4096;
 const HISTORY_TURNS = 8;
 const MAX_INPUT_CHARS = 12_000;
 
+const BOT_TEXT = {
+  en: {
+    empty: "The model returned no text.",
+    chooseModel: "Choose model",
+    console: "Open console",
+    apiKeys: "API keys",
+    balanceButton: "Balance & usage",
+    topupButton: "Top up",
+    clearButton: "New conversation",
+    languageButton: "Language",
+    helpButton: "Help",
+    channelButton: "Official channel",
+    welcome: ({ sourceLine, product, balance }) => `${sourceLine}Welcome to Tele API Relay.\n\nCurrent model: ${product}\nBalance: ¥${balance}\n\nSend a message to use the AI agent, or use the buttons below to choose a model, manage API keys and billing.`,
+    channelSource: "You came from the official channel.\n",
+    topupIntro: "Choose a top-up pack. Telegram Stars handles payment and your balance updates automatically.",
+    textOnly: "Text messages are supported here. Video models are available through your relay API key only.",
+    modelsIntro: "Open the model catalog to search and choose a chat model. Video models are API-only.",
+    consoleIntro: "Open the Tele API console:",
+    consoleMissing: "The public console URL is not configured.",
+    balance: ({ balance, calls, tokens, spend }) => `Balance: ¥${balance}\nCalls this month: ${calls}\nTokens this month: ${tokens}\nSpend this month: ¥${spend}`,
+    cleared: "Conversation context cleared. Your next message starts a new conversation.",
+    status: ({ models, balance }) => `Service is online\nAvailable chat models: ${models}\nBalance: ¥${balance}`,
+    help: "Send a message to chat with the selected model. Use the Mini App to choose models, create relay API keys and manage billing. Video generation is intentionally available only through the relay API, not inside the Bot.",
+    unavailable: ({ message }) => `The model is temporarily unavailable: ${message}`,
+    insufficient: "Insufficient balance. Please top up to continue.",
+    lowBalance: "Low balance · Top up",
+    paymentButton: "Pay with Telegram Stars",
+    paymentInvalid: "Payment validation failed. Please create a new order.",
+    paymentNoticeInvalid: "A payment notification arrived but could not be validated. Please contact support.",
+    paymentDuplicate: "This payment has already been credited.",
+    paymentSuccess: ({ credit, balance }) => `Top-up successful: ¥${credit} credited.\nCurrent balance: ¥${balance}`,
+  },
+  "zh-CN": {
+    chooseModel: "选择模型", console: "打开控制台", apiKeys: "API 密钥", balanceButton: "余额与用量",
+    topupButton: "充值", clearButton: "新对话", languageButton: "语言", helpButton: "帮助", channelButton: "官方频道",
+    welcome: ({ sourceLine, product, balance }) => `${sourceLine}欢迎使用 Tele API 中转站。\n\n当前模型：${product}\n余额：¥${balance}\n\n直接发送消息即可使用 AI Agent，也可以在下方选择模型、管理 API 密钥与余额。`,
+    channelSource: "你已从官方频道进入。\n", topupIntro: "请选择充值套餐，支付由 Telegram Stars 完成。",
+    textOnly: "Bot 内支持文字消息；视频模型仅能通过你的中转 API Key 调用。",
+    modelsIntro: "打开模型目录进行搜索和选择；视频模型仅限 API。", consoleIntro: "打开 Tele API 控制台：", consoleMissing: "控制台公网地址尚未配置。",
+    balance: ({ balance, calls, tokens, spend }) => `余额：¥${balance}\n本月调用：${calls} 次\n本月 Token：${tokens}\n本月消费：¥${spend}`,
+    cleared: "对话上下文已清除，下一条消息将开始新对话。", status: ({ models, balance }) => `服务正常\n可用聊天模型：${models}\n余额：¥${balance}`,
+    help: "发送文字即可与所选模型对话。Mini App 可选择模型、创建中转 API Key 和管理计费；视频生成只开放给中转 API。",
+    unavailable: ({ message }) => `模型暂时不可用：${message}`, insufficient: "余额不足，请先充值。", lowBalance: "余额较低 · 充值",
+    paymentButton: "使用 Telegram Stars 支付", paymentInvalid: "充值订单校验失败，请重新选择套餐。", paymentNoticeInvalid: "支付通知校验失败，请联系管理员。",
+    paymentDuplicate: "这笔充值已经入账。", paymentSuccess: ({ credit, balance }) => `充值成功：¥${credit} 已到账。\n当前余额：¥${balance}`,
+  },
+  ja: {
+    chooseModel: "モデルを選択", console: "コンソール", apiKeys: "API キー", balanceButton: "残高と使用量", topupButton: "チャージ", clearButton: "新しい会話", languageButton: "言語", helpButton: "ヘルプ", channelButton: "公式チャンネル",
+    welcome: ({ sourceLine, product, balance }) => `${sourceLine}Tele API Relay へようこそ。\n\n現在のモデル：${product}\n残高：¥${balance}\n\nメッセージを送るか、下のボタンからモデルと API キーを管理できます。`,
+    channelSource: "公式チャンネルからアクセスしました。\n", topupIntro: "チャージプランを選択してください。", textOnly: "Bot はテキスト対応です。動画モデルは中継 API キー専用です。", modelsIntro: "モデル一覧を開いて選択してください。動画モデルは API 専用です。", consoleIntro: "Tele API コンソールを開く：", consoleMissing: "公開コンソール URL が未設定です。",
+    balance: ({ balance, calls, tokens, spend }) => `残高：¥${balance}\n今月の呼び出し：${calls}\n今月のトークン：${tokens}\n今月の利用額：¥${spend}`, cleared: "会話履歴を消去しました。", status: ({ models, balance }) => `サービス稼働中\n利用可能モデル：${models}\n残高：¥${balance}`, help: "メッセージで AI と会話できます。モデル・API キー・支払いは Mini App で管理します。動画生成は中継 API 専用です。", unavailable: ({ message }) => `モデルを利用できません：${message}`, insufficient: "残高が不足しています。", lowBalance: "残高不足 · チャージ", paymentButton: "Telegram Stars で支払う", paymentInvalid: "支払い情報を確認できません。", paymentNoticeInvalid: "支払い通知を確認できません。", paymentDuplicate: "この支払いは入金済みです。", paymentSuccess: ({ credit, balance }) => `¥${credit} を入金しました。\n残高：¥${balance}`,
+  },
+  ru: {
+    chooseModel: "Выбрать модель", console: "Открыть консоль", apiKeys: "API-ключи", balanceButton: "Баланс и расход", topupButton: "Пополнить", clearButton: "Новый диалог", languageButton: "Язык", helpButton: "Помощь", channelButton: "Официальный канал",
+    welcome: ({ sourceLine, product, balance }) => `${sourceLine}Добро пожаловать в Tele API Relay.\n\nТекущая модель: ${product}\nБаланс: ¥${balance}\n\nОтправьте сообщение или используйте кнопки для выбора модели и управления API-ключами.`,
+    channelSource: "Вы пришли из официального канала.\n", topupIntro: "Выберите пакет пополнения.", textOnly: "Bot поддерживает текст. Видеомодели доступны только через relay API-ключ.", modelsIntro: "Откройте каталог для выбора модели. Видеомодели доступны только через API.", consoleIntro: "Открыть консоль Tele API:", consoleMissing: "Публичный URL консоли не настроен.",
+    balance: ({ balance, calls, tokens, spend }) => `Баланс: ¥${balance}\nВызовы за месяц: ${calls}\nТокены за месяц: ${tokens}\nРасход за месяц: ¥${spend}`, cleared: "Контекст диалога очищен.", status: ({ models, balance }) => `Сервис работает\nДоступные модели: ${models}\nБаланс: ¥${balance}`, help: "Отправьте сообщение для диалога. Модели, API-ключи и оплату можно управлять в Mini App. Генерация видео доступна только через relay API.", unavailable: ({ message }) => `Модель временно недоступна: ${message}`, insufficient: "Недостаточно средств.", lowBalance: "Мало средств · Пополнить", paymentButton: "Оплатить Telegram Stars", paymentInvalid: "Не удалось проверить платёж.", paymentNoticeInvalid: "Не удалось проверить уведомление об оплате.", paymentDuplicate: "Этот платёж уже зачислен.", paymentSuccess: ({ credit, balance }) => `Зачислено ¥${credit}.\nБаланс: ¥${balance}`,
+  },
+};
+
+function localeOf(user) {
+  return BOT_TEXT[user?.locale] ? user.locale : "en";
+}
+
+function t(user, key, values = {}) {
+  const value = BOT_TEXT[localeOf(user)]?.[key] ?? BOT_TEXT.en[key] ?? key;
+  return typeof value === "function" ? value(values) : value;
+}
+
 function splitMessage(value) {
   const chunks = [];
-  let text = String(value || "模型没有返回文字内容").trim();
+  let text = String(value || BOT_TEXT.en.empty).trim();
   while (text.length > MESSAGE_LIMIT) {
     let cut = text.lastIndexOf("\n", MESSAGE_LIMIT);
     if (cut < MESSAGE_LIMIT * 0.6) cut = text.lastIndexOf("。", MESSAGE_LIMIT);
@@ -45,23 +114,42 @@ export class BotService {
 
   async availableProducts() {
     return (await this.store.listProducts())
-      .filter((product) => product.enabled && this.billing.gateway.isConfigured(product.provider));
+      .filter(
+        (product) =>
+          product.enabled &&
+          isTextProduct(product) &&
+          this.billing.gateway.isConfigured(product.provider, product),
+      );
+  }
+
+  webAppUrl(page = "") {
+    if (!this.config.publicBaseUrl) return "";
+    const url = new URL(this.config.publicBaseUrl);
+    if (page) url.searchParams.set("page", page);
+    return url.toString();
   }
 
   async mainKeyboard(user) {
-    const rows = (await this.availableProducts()).map((product) => [
-      {
-        text: `${user.selectedProductId === product.id ? "✓ " : ""}${product.name}`,
-        callback_data: `model:${product.id}`,
-      },
-    ]);
-    const actions = [];
+    const rows = [];
     if (this.config.publicBaseUrl) {
-      actions.push({ text: "打开控制台", web_app: { url: this.config.publicBaseUrl } });
+      rows.push([
+        { text: `🧠 ${t(user, "chooseModel")}`, web_app: { url: this.webAppUrl("models") } },
+        { text: `🖥 ${t(user, "console")}`, web_app: { url: this.webAppUrl() } },
+      ]);
+      rows.push([
+        { text: `🔑 ${t(user, "apiKeys")}`, web_app: { url: this.webAppUrl("keys") } },
+        { text: `🌐 ${t(user, "languageButton")}`, web_app: { url: this.webAppUrl("language") } },
+      ]);
     }
-    actions.push({ text: "充值余额", callback_data: "topup" });
-    rows.push(actions);
-    if (this.config.channelUrl) rows.push([{ text: "查看官方频道", url: this.config.channelUrl }]);
+    rows.push([
+      { text: `📊 ${t(user, "balanceButton")}`, callback_data: "balance" },
+      { text: `⭐ ${t(user, "topupButton")}`, callback_data: "topup" },
+    ]);
+    rows.push([
+      { text: `✨ ${t(user, "clearButton")}`, callback_data: "clear" },
+      { text: `❔ ${t(user, "helpButton")}`, callback_data: "help" },
+    ]);
+    if (this.config.channelUrl) rows.push([{ text: t(user, "channelButton"), url: this.config.channelUrl }]);
     return { inline_keyboard: rows };
   }
 
@@ -86,6 +174,15 @@ export class BotService {
     if (!webhookMode) {
       await this.telegram.call("deleteWebhook", { drop_pending_updates: false });
     }
+    await this.telegram.call("setMyName", { name: "Tele API Relay" });
+    await this.telegram.call("setMyShortDescription", {
+      short_description:
+        "AI models, Telegram Mini App tools, billing, usage and API keys in one place.",
+    });
+    await this.telegram.call("setMyDescription", {
+      description:
+        "Use leading AI models through Telegram or a compatible API. Open the Mini App to choose models, manage API keys, monitor usage and top up with Telegram Stars.",
+    });
     await this.telegram.call("setMyDefaultAdministratorRights", {
       for_channels: true,
       rights: {
@@ -108,20 +205,21 @@ export class BotService {
     await this.telegram.call("setMyCommands", {
       scope: { type: "all_private_chats" },
       commands: [
-        { command: "start", description: "开始使用中转站" },
-        { command: "models", description: "选择 AI 产品" },
-        { command: "balance", description: "查看余额与用量" },
-        { command: "topup", description: "充值服务额度" },
-        { command: "console", description: "打开管理控制台" },
-        { command: "clear", description: "清除对话上下文" },
-        { command: "status", description: "查看服务状态" },
+        { command: "start", description: "Open Tele API Relay" },
+        { command: "models", description: "Choose an AI model" },
+        { command: "balance", description: "View balance and usage" },
+        { command: "topup", description: "Top up credits" },
+        { command: "console", description: "Open the Mini App" },
+        { command: "clear", description: "Start a new conversation" },
+        { command: "help", description: "How to use this Bot" },
+        { command: "status", description: "View service status" },
       ],
     });
     if (this.config.publicBaseUrl) {
       await this.telegram.call("setChatMenuButton", {
         menu_button: {
           type: "web_app",
-          text: "打开控制台",
+          text: "Open console",
           web_app: { url: this.config.publicBaseUrl },
         },
       });
@@ -170,13 +268,15 @@ export class BotService {
     const chatId = String(message?.chat?.id || "unknown");
     const previous = this.chatQueues.get(chatId) || Promise.resolve();
     const current = previous.then(() => this.handleMessage(message));
+    // Recover only the queue tail so later messages can continue. Webhook
+    // callers receive `current` and can return a retryable error to Telegram.
     const queued = current.catch((error) => {
       console.error("[bot] 消息处理失败：", error?.message || error);
     }).finally(() => {
       if (this.chatQueues.get(chatId) === queued) this.chatQueues.delete(chatId);
     });
     this.chatQueues.set(chatId, queued);
-    return queued;
+    return current;
   }
 
   async poll() {
@@ -193,10 +293,8 @@ export class BotService {
           35_000,
         );
         for (const update of updates) {
+          await this.receiveUpdate(update);
           this.offset = update.update_id + 1;
-          if (update.message) this.enqueue(update.message);
-          if (update.callback_query) await this.handleCallback(update.callback_query);
-          if (update.pre_checkout_query) await this.handlePreCheckout(update.pre_checkout_query);
         }
         backoff = 1000;
       } catch (error) {
@@ -208,20 +306,13 @@ export class BotService {
     }
   }
 
-  receiveUpdate(update) {
+  async receiveUpdate(update) {
     if (!update || typeof update !== "object") return;
-    if (update.message?.successful_payment) return this.enqueue(update.message);
-    if (update.message) this.enqueue(update.message);
-    if (update.callback_query) {
-      this.handleCallback(update.callback_query).catch((error) => {
-        console.error("[bot] 回调处理失败：", error?.message || error);
-      });
-    }
-    if (update.pre_checkout_query) {
-      this.handlePreCheckout(update.pre_checkout_query).catch((error) => {
-        console.error("[bot] 预结账处理失败：", error?.message || error);
-      });
-    }
+    const work = [];
+    if (update.message) work.push(this.enqueue(update.message));
+    if (update.callback_query) work.push(this.handleCallback(update.callback_query));
+    if (update.pre_checkout_query) work.push(this.handlePreCheckout(update.pre_checkout_query));
+    await Promise.all(work);
   }
 
   async ensureMessageUser(message) {
@@ -236,16 +327,21 @@ export class BotService {
   async sendWelcome(message, source = "direct") {
     const user = await this.ensureMessageUser(message);
     const product = await this.store.getProduct(user.selectedProductId);
-    const sourceLine = source === "channel" ? "你已从官方频道进入。\n" : "";
+    const welcomeUser = { ...user, locale: "en" };
+    const sourceLine = source === "channel" ? t(welcomeUser, "channelSource") : "";
     await this.sendText(
       message.chat.id,
-      `${sourceLine}欢迎使用 Tele API 中转站。\n\n当前产品：${product?.name || "未选择"}\n账户余额：¥${formatCny(user.balanceMicros)}\n\n直接发送消息即可调用 AI；也可以在下方切换模型、充值或打开控制台。`,
-      { replyTo: message.message_id, replyMarkup: await this.mainKeyboard(user) },
+      t(welcomeUser, "welcome", {
+        sourceLine,
+        product: product?.name || "DeepSeek V4 Flash",
+        balance: formatCny(user.balanceMicros),
+      }),
+      { replyTo: message.message_id, replyMarkup: await this.mainKeyboard(welcomeUser) },
     );
   }
 
-  async sendTopups(chatId) {
-    await this.sendText(chatId, "请选择充值套餐。支付由 Telegram Stars 完成，到账后余额会自动更新。", {
+  async sendTopups(chatId, user) {
+    await this.sendText(chatId, t(user, "topupIntro"), {
       replyMarkup: {
         inline_keyboard: TOPUP_PACKS.map((pack) => [
           {
@@ -268,7 +364,7 @@ export class BotService {
 
     const text = message.text?.trim();
     if (!text) {
-      await this.sendText(message.chat.id, "当前版本支持文字消息，请发送文字开始对话。", {
+      await this.sendText(message.chat.id, t(user, "textOnly"), {
         replyTo: message.message_id,
       });
       return;
@@ -277,13 +373,15 @@ export class BotService {
     const command = commandOf(text);
     if (command === "/start") {
       const parameter = text.split(/\s+/, 2)[1] || "direct";
-      if (parameter === "topup") await this.sendTopups(message.chat.id);
+      if (parameter === "topup") await this.sendTopups(message.chat.id, user);
       else await this.sendWelcome(message, parameter);
       return;
     }
     if (command === "/models") {
-      await this.sendText(message.chat.id, "选择一个 AI 产品：", {
-        replyMarkup: await this.mainKeyboard(user),
+      await this.sendText(message.chat.id, t(user, "modelsIntro"), {
+        replyMarkup: this.config.publicBaseUrl
+          ? { inline_keyboard: [[{ text: t(user, "chooseModel"), web_app: { url: this.webAppUrl("models") } }]] }
+          : await this.mainKeyboard(user),
       });
       return;
     }
@@ -291,25 +389,30 @@ export class BotService {
       const dashboard = await this.store.getDashboard(user.id);
       await this.sendText(
         message.chat.id,
-        `余额：¥${formatCny(dashboard.user.balanceMicros)}\n本月调用：${dashboard.metrics.calls} 次\n本月 Token：${dashboard.metrics.inputTokens + dashboard.metrics.outputTokens}\n本月消费：¥${formatCny(dashboard.metrics.spendMicros)}`,
+        t(dashboard.user, "balance", {
+          balance: formatCny(dashboard.user.balanceMicros),
+          calls: dashboard.metrics.calls,
+          tokens: dashboard.metrics.inputTokens + dashboard.metrics.outputTokens,
+          spend: formatCny(dashboard.metrics.spendMicros),
+        }),
         { replyMarkup: await this.mainKeyboard(dashboard.user) },
       );
       return;
     }
     if (command === "/topup") {
-      await this.sendTopups(message.chat.id);
+      await this.sendTopups(message.chat.id, user);
       return;
     }
     if (command === "/console") {
       if (!this.config.publicBaseUrl) {
-        await this.sendText(message.chat.id, "控制台公网地址尚未配置，请联系管理员。", {
+        await this.sendText(message.chat.id, t(user, "consoleMissing"), {
           replyTo: message.message_id,
         });
       } else {
-        await this.sendText(message.chat.id, "点击下方按钮打开控制台：", {
+        await this.sendText(message.chat.id, t(user, "consoleIntro"), {
           replyMarkup: {
             inline_keyboard: [
-              [{ text: "打开 Tele API 控制台", web_app: { url: this.config.publicBaseUrl } }],
+              [{ text: t(user, "console"), web_app: { url: this.webAppUrl() } }],
             ],
           },
         });
@@ -318,7 +421,7 @@ export class BotService {
     }
     if (command === "/clear") {
       await this.store.clearConversations(user.id);
-      await this.sendText(message.chat.id, "当前账户的对话上下文已清除。", {
+      await this.sendText(message.chat.id, t(user, "cleared"), {
         replyTo: message.message_id,
       });
       return;
@@ -327,9 +430,18 @@ export class BotService {
       const products = await this.availableProducts();
       await this.sendText(
         message.chat.id,
-        `服务正常\n可用产品：${products.map((item) => item.name).join("、") || "暂无"}\n余额：¥${formatCny(user.balanceMicros)}`,
+        t(user, "status", {
+          models: products.map((item) => item.name).join(", ") || "—",
+          balance: formatCny(user.balanceMicros),
+        }),
         { replyMarkup: await this.mainKeyboard(user) },
       );
+      return;
+    }
+    if (command === "/help") {
+      await this.sendText(message.chat.id, t(user, "help"), {
+        replyMarkup: await this.mainKeyboard(user),
+      });
       return;
     }
 
@@ -343,6 +455,7 @@ export class BotService {
         productId: user.selectedProductId,
         messages: [...history, { role: "user", content: clipped }],
         source: "bot",
+        agent: true,
       });
       await this.store.appendConversationTurn(
         user.id,
@@ -355,18 +468,18 @@ export class BotService {
       await this.sendText(message.chat.id, result.text, {
         replyTo: message.message_id,
         ...(lowBalance
-          ? { replyMarkup: { inline_keyboard: [[{ text: "余额较低，立即充值", callback_data: "topup" }]] } }
+          ? { replyMarkup: { inline_keyboard: [[{ text: t(user, "lowBalance"), callback_data: "topup" }]] } }
           : {}),
       });
     } catch (error) {
       const insufficient = error instanceof BillingError && error.code === "INSUFFICIENT_BALANCE";
       await this.sendText(
         message.chat.id,
-        insufficient ? "账户余额不足，请先充值后继续使用。" : `模型服务暂时不可用：${error.message}`,
+        insufficient ? t(user, "insufficient") : t(user, "unavailable", { message: error.message }),
         {
           replyTo: message.message_id,
           replyMarkup: insufficient
-            ? { inline_keyboard: [[{ text: "充值余额", callback_data: "topup" }]] }
+            ? { inline_keyboard: [[{ text: t(user, "topupButton"), callback_data: "topup" }]] }
             : await this.mainKeyboard(user),
         },
       );
@@ -384,7 +497,33 @@ export class BotService {
     try {
       if (query.data === "topup") {
         await this.telegram.call("answerCallbackQuery", { callback_query_id: query.id });
-        await this.sendTopups(query.message.chat.id);
+        await this.sendTopups(query.message.chat.id, user);
+        return;
+      }
+      if (query.data === "balance") {
+        await this.telegram.call("answerCallbackQuery", { callback_query_id: query.id });
+        const dashboard = await this.store.getDashboard(user.id);
+        await this.sendText(query.message.chat.id, t(dashboard.user, "balance", {
+          balance: formatCny(dashboard.user.balanceMicros),
+          calls: dashboard.metrics.calls,
+          tokens: dashboard.metrics.inputTokens + dashboard.metrics.outputTokens,
+          spend: formatCny(dashboard.metrics.spendMicros),
+        }), { replyMarkup: await this.mainKeyboard(dashboard.user) });
+        return;
+      }
+      if (query.data === "clear") {
+        await this.store.clearConversations(user.id);
+        await this.telegram.call("answerCallbackQuery", { callback_query_id: query.id });
+        await this.sendText(query.message.chat.id, t(user, "cleared"), {
+          replyMarkup: await this.mainKeyboard(user),
+        });
+        return;
+      }
+      if (query.data === "help") {
+        await this.telegram.call("answerCallbackQuery", { callback_query_id: query.id });
+        await this.sendText(query.message.chat.id, t(user, "help"), {
+          replyMarkup: await this.mainKeyboard(user),
+        });
         return;
       }
       if (query.data?.startsWith("model:")) {
@@ -407,8 +546,8 @@ export class BotService {
         await this.telegram.call("answerCallbackQuery", { callback_query_id: query.id });
         await this.sendText(
           query.message.chat.id,
-          `${invoice.pack.label}：支付 ${invoice.pack.stars} Stars，到账 ¥${formatCny(invoice.pack.creditsMicros)} 服务额度。`,
-          { replyMarkup: { inline_keyboard: [[{ text: "使用 Telegram Stars 支付", url: invoice.link }]] } },
+          `${invoice.pack.label} · ${invoice.pack.stars} Stars → ¥${formatCny(invoice.pack.creditsMicros)}`,
+          { replyMarkup: { inline_keyboard: [[{ text: t(user, "paymentButton"), url: invoice.link }]] } },
         );
       }
     } catch (error) {
@@ -421,6 +560,7 @@ export class BotService {
   }
 
   async handlePreCheckout(query) {
+    const user = await this.store.getUser(query.from?.id);
     const payload = parsePaymentPayload(query.invoice_payload);
     const pack = TOPUP_PACKS.find((item) => item.id === payload?.packId);
     const valid =
@@ -432,7 +572,7 @@ export class BotService {
     await this.telegram.call("answerPreCheckoutQuery", {
       pre_checkout_query_id: query.id,
       ok: Boolean(valid),
-      ...(!valid ? { error_message: "充值订单校验失败，请重新选择套餐。" } : {}),
+      ...(!valid ? { error_message: t(user, "paymentInvalid") } : {}),
     });
   }
 
@@ -448,7 +588,7 @@ export class BotService {
       payment.currency !== "XTR" ||
       payment.total_amount !== pack.stars
     ) {
-      await this.sendText(message.chat.id, "已收到支付通知，但订单校验失败，请联系管理员处理。", {
+      await this.sendText(message.chat.id, t(user, "paymentNoticeInvalid"), {
         replyTo: message.message_id,
       });
       return;
@@ -457,8 +597,11 @@ export class BotService {
     await this.sendText(
       message.chat.id,
       result.duplicate
-        ? "这笔充值已经入账，请勿重复提交。"
-        : `充值成功：${pack.creditsMicros / 1_000_000} 元服务额度已到账。\n当前余额：¥${formatCny(result.user.balanceMicros)}`,
+        ? t(user, "paymentDuplicate")
+        : t(user, "paymentSuccess", {
+            credit: formatCny(pack.creditsMicros),
+            balance: formatCny(result.user.balanceMicros),
+          }),
       { replyTo: message.message_id, replyMarkup: await this.mainKeyboard(result.user) },
     );
   }

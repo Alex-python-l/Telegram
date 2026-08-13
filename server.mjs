@@ -4,14 +4,17 @@ import { timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BillingError, BillingService } from "./src/billing.mjs";
+import { BillingService } from "./src/billing.mjs";
+import { buildCatalogProducts } from "./src/catalog.mjs";
 import { getConfigurationStatus, loadConfig } from "./src/config.mjs";
+import { OfoxClient } from "./src/ofox-client.mjs";
 import { getProviderTarget, ProviderGateway } from "./src/providers.mjs";
-import { publicProduct, TOPUP_PACKS } from "./src/products.mjs";
+import { isTextProduct, publicProduct, TOPUP_PACKS } from "./src/products.mjs";
 import { refundTelegramPayment } from "./src/payments.mjs";
 import { createStore } from "./src/store.mjs";
 import { TelegramClient } from "./src/telegram-client.mjs";
 import { verifyTelegramInitData } from "./src/telegram-auth.mjs";
+import { VideoService } from "./src/video-service.mjs";
 import { BotService } from "./bot.mjs";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
@@ -36,7 +39,7 @@ function json(response, status, data, extraHeaders = {}) {
   response.end(body);
 }
 
-async function readJson(request, maxBytes = 256_000) {
+async function readBody(request, maxBytes = 256_000) {
   const chunks = [];
   let total = 0;
   for await (const chunk of request) {
@@ -44,21 +47,30 @@ async function readJson(request, maxBytes = 256_000) {
     if (total > maxBytes) throw Object.assign(new Error("请求内容过大"), { status: 413 });
     chunks.push(chunk);
   }
-  if (!chunks.length) return {};
+  return Buffer.concat(chunks);
+}
+
+async function readJson(request, maxBytes = 256_000) {
+  const raw = await readBody(request, maxBytes);
+  if (!raw.length) return {};
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return JSON.parse(raw.toString("utf8"));
   } catch {
     throw Object.assign(new Error("JSON 格式无效"), { status: 400 });
   }
 }
 
-function providerConfigured(config, provider) {
-  return config.mockProviders || Boolean(config.providers[provider]?.apiKey);
+function providerConfigured(config, provider, product, gateway) {
+  return gateway?.isConfigured
+    ? gateway.isConfigured(provider, product)
+    : config.mockProviders || Boolean(config.providers[provider]?.apiKey);
 }
 
-async function safeProducts(store, config) {
+async function safeProducts(store, config, gateway) {
   return (await store.listProducts())
-    .map((product) => publicProduct(product, providerConfigured(config, product.provider)));
+    .map((product) =>
+      publicProduct(product, providerConfigured(config, product.provider, product, gateway)),
+    );
 }
 
 function getBearer(request) {
@@ -67,17 +79,62 @@ function getBearer(request) {
   return match?.[1]?.trim() || "";
 }
 
+function getIdempotencyKey(request) {
+  const value = request.headers["idempotency-key"];
+  if (typeof value !== "string" || !/^[\x21-\x7e]{1,128}$/.test(value)) {
+    throw Object.assign(
+      new Error("Idempotency-Key is required and must contain 1 to 128 visible ASCII characters"),
+      { status: 400, code: "INVALID_IDEMPOTENCY_KEY" },
+    );
+  }
+  return value;
+}
+
 function safeSecretEqual(received, expected) {
   const left = Buffer.from(String(received || ""));
   const right = Buffer.from(String(expected || ""));
   return left.length === right.length && left.length > 0 && timingSafeEqual(left, right);
 }
 
+function businessStatus(error) {
+  const code = String(error?.code || "");
+  if (code === "INSUFFICIENT_BALANCE") return 402;
+  if (["USER_NOT_FOUND", "VIDEO_JOB_NOT_FOUND"].includes(code)) return 404;
+  if (["API_KEY_NOT_FOUND", "API_KEY_REQUIRED"].includes(code)) return 401;
+  if (
+    [
+      "IDEMPOTENCY_CONFLICT",
+      "VIDEO_JOB_CONFLICT",
+      "INVALID_VIDEO_JOB_TRANSITION",
+      "USAGE_RESERVATION_CLOSED",
+    ].includes(code)
+  ) return 409;
+  if (["PROVIDER_UNAVAILABLE", "OFOX_UNAVAILABLE", "BILLING_FINALIZATION_PENDING"].includes(code)) {
+    return 503;
+  }
+  if (
+    code.startsWith("INVALID_") ||
+    ["VIDEO_MODEL_REQUIRED", "VIDEO_MODEL_UNAVAILABLE", "PRODUCT_DISABLED"].includes(code)
+  ) return 400;
+  return 0;
+}
+
 export async function createPlatformServer(options = {}) {
   const config = options.config || loadConfig();
   const store = options.store || (await createStore(config));
-  const gateway = options.gateway || new ProviderGateway(config);
+  const ofoxClient =
+    options.ofoxClient !== undefined
+      ? options.ofoxClient
+      : config.providers.ofox?.apiKey
+        ? new OfoxClient({
+            apiKey: config.providers.ofox.apiKey,
+            baseUrl: config.providers.ofox.baseUrl,
+          })
+        : null;
+  const gateway = options.gateway || new ProviderGateway(config, { ofoxClient });
   const billing = options.billing || new BillingService({ store, gateway });
+  const videoService =
+    options.videoService || (ofoxClient ? new VideoService({ store, client: ofoxClient, config }) : null);
   const telegram = options.telegram || new TelegramClient(config.telegramToken);
   let bot = options.bot || null;
 
@@ -93,6 +150,19 @@ export async function createPlatformServer(options = {}) {
     const user = await authenticateMiniApp(request);
     if (user.role !== "admin") throw Object.assign(new Error("需要管理员权限"), { status: 403 });
     return user;
+  }
+
+  async function syncOfoxCatalog() {
+    if (!ofoxClient || typeof store.upsertCatalogModels !== "function") {
+      throw Object.assign(new Error("oFox 模型目录尚未配置"), {
+        status: 503,
+        code: "OFOX_UNAVAILABLE",
+      });
+    }
+    const payload = await ofoxClient.listModels();
+    const products = buildCatalogProducts(payload, config.pricing);
+    const result = await store.upsertCatalogModels(products, { source: "ofox" });
+    return { source: "ofox", discovered: products.length, result };
   }
 
   async function getChannelIntegrationStatus() {
@@ -136,8 +206,11 @@ export async function createPlatformServer(options = {}) {
     const products = await store.listProducts();
     return Object.entries(config.providers).map(([provider, settings]) => {
       const check = checks[provider] || null;
-      const configured = config.mockProviders || Boolean(settings?.apiKey);
-      const model = products.find((item) => item.provider === provider)?.model || settings?.model || "";
+      const product = products.find((item) => item.provider === provider);
+      const configured = product
+        ? gateway.isConfigured(provider, product)
+        : config.mockProviders || Boolean(settings?.apiKey);
+      const model = product?.model || settings?.model || "";
       const { host, protocol, target } = getProviderTarget(config, provider, model);
       const currentCheck = check?.target === target ? check : null;
       return {
@@ -197,11 +270,29 @@ export async function createPlatformServer(options = {}) {
       return true;
     }
 
+    if (url.pathname === "/webhooks/ofox/videos") {
+      if (request.method !== "POST") {
+        json(response, 405, { error: "Method not allowed" }, { Allow: "POST" });
+        return true;
+      }
+      if (!videoService) {
+        json(response, 503, { error: "oFox video service is unavailable" });
+        return true;
+      }
+      const rawBody = await readBody(request, 1_000_000);
+      const result = await videoService.receiveWebhook(
+        rawBody,
+        request.headers["x-ofox-signature"],
+      );
+      json(response, 200, result);
+      return true;
+    }
+
     if (request.method === "OPTIONS" && url.pathname.startsWith("/v1/")) {
       response.writeHead(204, {
         "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Headers": "Authorization, Content-Type",
-        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Authorization, Content-Type, Idempotency-Key",
+        "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
       });
       response.end();
       return true;
@@ -212,7 +303,7 @@ export async function createPlatformServer(options = {}) {
         ok: true,
         service: "Tele API 中转站",
         configuration: getConfigurationStatus(config),
-        products: (await safeProducts(store, config)).map(({ id, name, available }) => ({
+        products: (await safeProducts(store, config, gateway)).map(({ id, name, available }) => ({
           id,
           name,
           available,
@@ -225,7 +316,7 @@ export async function createPlatformServer(options = {}) {
       const user = await authenticateMiniApp(request);
       json(response, 200, {
         ...(await store.getDashboard(user.id)),
-        products: await safeProducts(store, config),
+        products: await safeProducts(store, config, gateway),
         topupPacks: TOPUP_PACKS,
         links: {
           channel: config.channelUrl,
@@ -239,9 +330,26 @@ export async function createPlatformServer(options = {}) {
     if (url.pathname === "/api/selection" && request.method === "POST") {
       const user = await authenticateMiniApp(request);
       const body = await readJson(request);
-      const product = (await safeProducts(store, config)).find((item) => item.id === body.productId);
-      if (!product?.available) throw Object.assign(new Error("产品当前不可用"), { status: 400 });
+      const product = (await safeProducts(store, config, gateway)).find((item) => item.id === body.productId);
+      if (!product?.available || !isTextProduct(product)) {
+        throw Object.assign(new Error("产品当前不可用于 Bot 对话"), { status: 400 });
+      }
       await store.selectProduct(user.id, product.id);
+      json(response, 200, await store.getDashboard(user.id));
+      return true;
+    }
+
+    if (url.pathname === "/api/preferences" && request.method === "POST") {
+      const user = await authenticateMiniApp(request);
+      const body = await readJson(request);
+      const locale = String(body.locale || "");
+      if (!["en", "zh-CN", "ja", "ru"].includes(locale)) {
+        throw Object.assign(new Error("不支持的语言"), { status: 400, code: "INVALID_LOCALE" });
+      }
+      if (typeof store.setUserLocale !== "function") {
+        throw Object.assign(new Error("语言偏好存储尚未就绪"), { status: 503 });
+      }
+      await store.setUserLocale(user.id, locale);
       json(response, 200, await store.getDashboard(user.id));
       return true;
     }
@@ -274,11 +382,27 @@ export async function createPlatformServer(options = {}) {
       await requireAdmin(request);
       json(response, 200, {
         ...(await store.getAdminOverview()),
-        products: await safeProducts(store, config),
+        products: await safeProducts(store, config, gateway),
         configuration: getConfigurationStatus(config),
         providerDiagnostics: await getProviderDiagnostics(),
         channelIntegration: await getChannelIntegrationStatus(),
       });
+      return true;
+    }
+
+    if (url.pathname === "/api/admin/catalog" && request.method === "GET") {
+      await requireAdmin(request);
+      const products =
+        typeof store.listCatalogModels === "function"
+          ? await store.listCatalogModels({ source: "ofox" })
+          : (await store.listProducts()).filter((item) => item.catalogSource === "ofox");
+      json(response, 200, { source: "ofox", products });
+      return true;
+    }
+
+    if (url.pathname === "/api/admin/catalog/sync" && request.method === "POST") {
+      await requireAdmin(request);
+      json(response, 200, await syncOfoxCatalog());
       return true;
     }
 
@@ -306,7 +430,14 @@ export async function createPlatformServer(options = {}) {
       const updated = await store.updateProduct(decodeURIComponent(productMatch[1]), body, {
         actorId: admin.id,
       });
-      json(response, 200, publicProduct(updated, providerConfigured(config, updated.provider)));
+      json(
+        response,
+        200,
+        publicProduct(
+          updated,
+          providerConfigured(config, updated.provider, updated, gateway),
+        ),
+      );
       return true;
     }
 
@@ -324,13 +455,13 @@ export async function createPlatformServer(options = {}) {
     }
 
     const providerTestMatch = url.pathname.match(
-      /^\/api\/admin\/providers\/(deepseek|anthropic|openai)\/test$/,
+      /^\/api\/admin\/providers\/(ofox|deepseek|anthropic|openai)\/test$/,
     );
     if (providerTestMatch && request.method === "POST") {
       await requireAdmin(request);
       const provider = providerTestMatch[1];
       const product = (await store.listProducts()).find((item) => item.provider === provider);
-      if (!product || !providerConfigured(config, provider)) {
+      if (!product || !providerConfigured(config, provider, product, gateway)) {
         throw Object.assign(new Error("该供应商尚未配置 API Key"), { status: 400 });
       }
       const startedAt = Date.now();
@@ -383,7 +514,7 @@ export async function createPlatformServer(options = {}) {
             inline_keyboard: [
               [
                 {
-                  text: "创建我的 AI 助手",
+                  text: "Open Tele API Relay",
                   url: "https://t.me/tele_api_relay_bot?start=channel",
                 },
               ],
@@ -414,7 +545,7 @@ export async function createPlatformServer(options = {}) {
         200,
         {
           object: "list",
-          data: (await safeProducts(store, config))
+          data: (await safeProducts(store, config, gateway))
             .filter((product) => product.available)
             .map((product) => ({
               id: product.id,
@@ -422,6 +553,21 @@ export async function createPlatformServer(options = {}) {
               owned_by: "tele-api-relay",
               provider: product.provider,
               upstream_model: product.model,
+              modality: product.modality || "text->text",
+              input_modalities: product.inputModalities || ["text"],
+              output_modalities: product.outputModalities || ["text"],
+              api_only: Boolean(product.apiOnly),
+              category: product.category || "general",
+              pricing: {
+                input_cny_per_million: product.inputCnyPerMillion,
+                output_cny_per_million: product.outputCnyPerMillion,
+                ...(product.upstreamPricing?.output_video_per_second
+                  ? {
+                      upstream_video_usd_per_second:
+                        product.upstreamPricing.output_video_per_second,
+                    }
+                  : {}),
+              },
             })),
         },
         { "Access-Control-Allow-Origin": "*" },
@@ -429,23 +575,91 @@ export async function createPlatformServer(options = {}) {
       return true;
     }
 
-    if (url.pathname === "/v1/chat/completions" && request.method === "POST") {
+    if (url.pathname === "/v1/videos/models" && request.method === "GET") {
+      const auth = await store.authenticateApiKey(getBearer(request));
+      if (!auth) throw Object.assign(new Error("API Key 无效"), { status: 401 });
+      if (!videoService) {
+        throw Object.assign(new Error("oFox 视频服务尚未配置"), {
+          status: 503,
+          code: "OFOX_UNAVAILABLE",
+        });
+      }
+      json(response, 200, {
+        object: "list",
+        data: (await videoService.listModels()).map((product) => ({
+          id: product.model,
+          object: "model",
+          owned_by: "tele-api-relay",
+          product_id: product.id,
+          modality: product.modality,
+          video_attributes: product.inputSchema?.videoAttributes || null,
+        })),
+      }, { "Access-Control-Allow-Origin": "*" });
+      return true;
+    }
+
+    if (url.pathname === "/v1/videos" && request.method === "POST") {
+      const auth = await store.authenticateApiKey(getBearer(request));
+      if (!auth) throw Object.assign(new Error("API Key 无效"), { status: 401 });
+      if (!videoService) {
+        throw Object.assign(new Error("oFox 视频服务尚未配置"), {
+          status: 503,
+          code: "OFOX_UNAVAILABLE",
+        });
+      }
+      const idempotencyKey = getIdempotencyKey(request);
+      const body = await readJson(request, 2_000_000);
+      const video = await videoService.create({
+        auth,
+        body,
+        idempotencyKey,
+      });
+      json(response, 202, video, { "Access-Control-Allow-Origin": "*" });
+      return true;
+    }
+
+    const videoMatch = url.pathname.match(/^\/v1\/videos\/([^/]+)$/);
+    if (videoMatch && (request.method === "GET" || request.method === "DELETE")) {
+      const auth = await store.authenticateApiKey(getBearer(request));
+      if (!auth) throw Object.assign(new Error("API Key 无效"), { status: 401 });
+      if (!videoService) {
+        throw Object.assign(new Error("oFox 视频服务尚未配置"), {
+          status: 503,
+          code: "OFOX_UNAVAILABLE",
+        });
+      }
+      const id = decodeURIComponent(videoMatch[1]);
+      const video =
+        request.method === "DELETE"
+          ? await videoService.cancel({ auth, id })
+          : await videoService.get({ auth, id });
+      json(response, 200, video, { "Access-Control-Allow-Origin": "*" });
+      return true;
+    }
+
+    if (
+      ["/v1/chat/completions", "/v1/agent/chat/completions"].includes(url.pathname) &&
+      request.method === "POST"
+    ) {
       const auth = await store.authenticateApiKey(getBearer(request));
       if (!auth) throw Object.assign(new Error("API Key 无效"), { status: 401 });
       const body = await readJson(request, 1_000_000);
       if (body.stream) throw Object.assign(new Error("当前版本暂不支持流式输出"), { status: 400 });
-      const products = await safeProducts(store, config);
+      const products = await safeProducts(store, config, gateway);
       const requested = String(body.model || auth.user.selectedProductId);
       const product = products.find(
         (item) => item.id === requested || item.model === requested || item.shortName === requested,
       );
-      if (!product?.available) throw Object.assign(new Error("请求的模型不可用"), { status: 400 });
+      if (!product?.available || !isTextProduct(product)) {
+        throw Object.assign(new Error("请求的模型不支持文字对话"), { status: 400 });
+      }
       const result = await billing.complete({
         userId: auth.user.id,
         productId: product.id,
         messages: body.messages,
         source: "api",
         maxOutputTokens: Math.min(Math.max(Number(body.max_tokens || 1400), 1), 8000),
+        agent: url.pathname === "/v1/agent/chat/completions",
       });
       json(
         response,
@@ -510,13 +724,15 @@ export async function createPlatformServer(options = {}) {
     } catch (error) {
       const status =
         error?.status ||
-        (error instanceof BillingError && error.code === "INSUFFICIENT_BALANCE" ? 402 : 0) ||
-        (error instanceof BillingError && error.code === "PROVIDER_UNAVAILABLE" ? 503 : 0) ||
+        businessStatus(error) ||
         (String(error?.message || "").includes("Telegram 身份") ? 401 : 500);
       if (status >= 500) console.error("[server] 请求失败：", error?.message || error);
       json(response, status, {
         error: error?.message || "服务器错误",
         ...(error?.code ? { code: error.code } : {}),
+        ...(error?.videoId ? { video_id: error.videoId } : {}),
+        ...(error?.upstreamId ? { upstream_id: error.upstreamId } : {}),
+        ...(error?.reconciliationRequired ? { reconciliation_required: true } : {}),
       });
     }
   });
@@ -526,6 +742,8 @@ export async function createPlatformServer(options = {}) {
     store,
     gateway,
     billing,
+    ofoxClient,
+    videoService,
     telegram,
     server,
     async start({ startBot = true } = {}) {
@@ -533,6 +751,19 @@ export async function createPlatformServer(options = {}) {
         server.once("error", reject);
         server.listen(config.port, config.host, resolvePromise);
       });
+      if (ofoxClient && typeof store.upsertCatalogModels === "function") {
+        void syncOfoxCatalog().catch((error) => {
+          console.warn("[catalog] oFox 模型目录同步失败：", error?.message || error);
+        });
+      }
+      if (typeof videoService?.startReconciler === "function") {
+        videoService.startReconciler({
+          intervalMs: config.videoReconcileIntervalMs,
+          staleMs: config.videoReconcileStaleMs,
+          limit: config.videoReconcileBatchSize,
+          requestGapMs: config.videoReconcileRequestGapMs,
+        });
+      }
       if (startBot && config.telegramToken) {
         bot ||= new BotService({ config, store, billing, telegram });
         await bot.start();
@@ -541,6 +772,7 @@ export async function createPlatformServer(options = {}) {
     },
     async stop() {
       if (typeof bot?.stop === "function") await bot.stop();
+      if (typeof videoService?.stopReconciler === "function") await videoService.stopReconciler();
       if (server.listening) {
         await new Promise((resolvePromise) => server.close(resolvePromise));
       }

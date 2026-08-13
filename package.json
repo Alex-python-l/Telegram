@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node server.mjs",
+    "preview": "node scripts/preview.mjs",
     "start": "node server.mjs",
     "bot": "node bot.mjs",
     "bot:check": "node bot.mjs --check",
@@ -16,9 +17,9 @@
     "db:import-json": "node scripts/import-json-to-postgres.mjs",
     "db:smoke": "node scripts/postgres-smoke.mjs",
     "test": "node --test",
-    "test:postgres": "node --test test/postgres-money.test.mjs",
-    "test:production": "node --test test/platform.test.mjs test/postgres-money.test.mjs",
-    "test:syntax": "node --check server.mjs && node --check bot.mjs && node --check app.js && node --check src/i18n.mjs"
+    "test:postgres": "node --test test/postgres-money.test.mjs test/store-ofox.test.mjs",
+    "test:production": "node --test",
+    "test:syntax": "node --check server.mjs && node --check bot.mjs && node --check app.js && node --check src/i18n.mjs && node --check src/ofox-client.mjs && node --check src/agent-runner.mjs && node --check src/catalog.mjs && node --check src/video-service.mjs"
   },
   "engines": {
     "node": ">=18"

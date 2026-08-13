@@ -71,17 +71,17 @@ test("Store 支持用户、API Key、计费和支付幂等", async (context) => 
   assert.equal(second.duplicate, true);
 });
 
-test("Store 同步环境模型且保留管理员手动覆盖", async (context) => {
+test("Store 固定 oFox 产品模型且保留管理员手动覆盖", async (context) => {
   const config = testConfig("product-model-sync");
   context.after(() => unlink(config.dataPath).catch(() => undefined));
   config.providers.anthropic.model = "claude-config-v1";
   const initial = await new Store(config).init();
-  assert.equal((await initial.getProduct("claude-sonnet")).model, "claude-config-v1");
+  assert.equal((await initial.getProduct("claude-sonnet")).model, "anthropic/claude-sonnet-4.6");
 
   const updatedConfig = testConfig("product-model-sync");
   updatedConfig.providers.anthropic.model = "claude-config-v2";
   const synchronized = await new Store(updatedConfig).init();
-  assert.equal((await synchronized.getProduct("claude-sonnet")).model, "claude-config-v2");
+  assert.equal((await synchronized.getProduct("claude-sonnet")).model, "anthropic/claude-sonnet-4.6");
 
   await synchronized.updateProduct("claude-sonnet", { model: "claude-admin-choice" });
   const laterConfig = testConfig("product-model-sync");
@@ -278,7 +278,7 @@ test("Mini App、管理员和兼容网关端到端通过", async (context) => {
   assert.equal(admin.metrics.users, 1);
   assert.equal(admin.channelIntegration.membership, "administrator");
   assert.equal(admin.channelIntegration.canPost, true);
-  assert.equal(admin.providerDiagnostics.length, 3);
+  assert.equal(admin.providerDiagnostics.length, 4);
   assert.equal(
     admin.providerDiagnostics.find((item) => item.provider === "openai").status,
     "not_tested",
@@ -385,9 +385,14 @@ test("Webhook 仅接受正确 Secret Token 并把更新交给 Bot", async (conte
   config.telegramWebhookSecret = "test_webhook_secret_1234567890";
   const store = await new Store(config).init();
   const received = [];
+  let failNext = true;
   const fakeBot = {
-    receiveUpdate(update) {
+    async receiveUpdate(update) {
       received.push(update);
+      if (update.update_id === 3 && failNext) {
+        failNext = false;
+        throw new Error("transient bot failure");
+      }
     },
   };
   const app = await createPlatformServer({ config, store, bot: fakeBot });
@@ -416,6 +421,27 @@ test("Webhook 仅接受正确 Secret Token 并把更新交给 Bot", async (conte
   });
   assert.equal(acceptedResponse.status, 200);
   assert.deepEqual(received, [{ update_id: 2, message: { message_id: 9 } }]);
+
+  const retryBody = JSON.stringify({ update_id: 3, message: { message_id: 10 } });
+  const failedResponse = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Telegram-Bot-Api-Secret-Token": config.telegramWebhookSecret,
+    },
+    body: retryBody,
+  });
+  assert.equal(failedResponse.status, 500);
+  const retriedResponse = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Telegram-Bot-Api-Secret-Token": config.telegramWebhookSecret,
+    },
+    body: retryBody,
+  });
+  assert.equal(retriedResponse.status, 200, "failed update claims must be released for Telegram retry");
+  assert.equal(received.filter((update) => update.update_id === 3).length, 2);
 
   const getResponse = await fetch(url);
   assert.equal(getResponse.status, 405);

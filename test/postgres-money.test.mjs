@@ -177,6 +177,7 @@ test("PostgreSQL：余额等于最低费、零余额、超额实际费用和上�
     userId: exact.id,
     productId: "deepseek-v4-flash",
     messages: [{ role: "user", content: "exact" }],
+    maxOutputTokens: 0,
   });
   assert.equal(exactResult.usage.costMicros, 1_000);
   assert.equal(exactResult.balanceMicros, 0);
@@ -196,13 +197,21 @@ test("PostgreSQL：余额等于最低费、零余额、超额实际费用和上�
 
   const over = await store.ensureUser({ id: "990000000303", first_name: "Over" });
   const overGateway = fixedGateway({ inputTokens: 2_000 });
-  const overResult = await new BillingService({ store, gateway: overGateway }).complete({
-    userId: over.id,
-    productId: "deepseek-v4-flash",
-    messages: [{ role: "user", content: "over" }],
-  });
-  assert.equal(overResult.usage.costMicros, 4_000);
-  assert.equal(overResult.balanceMicros, -3_000);
+  await assert.rejects(
+    () => new BillingService({ store, gateway: overGateway }).complete({
+      userId: over.id,
+      productId: "deepseek-v4-flash",
+      messages: [{ role: "user", content: "over" }],
+    }),
+    (error) => error.code === "INSUFFICIENT_BALANCE",
+  );
+  assert.equal(overGateway.calls, 0);
+  assert.equal((await store.getUser(over.id)).balanceMicros, 1_000);
+  const overUsage = await store.pool.query(
+    "SELECT COUNT(*)::INT AS count FROM usage_records WHERE user_id=$1",
+    [over.id],
+  );
+  assert.equal(overUsage.rows[0].count, 0);
 
   const failed = await store.ensureUser({ id: "990000000304", first_name: "Failed" });
   const failedBefore = failed.balanceMicros;
@@ -212,6 +221,7 @@ test("PostgreSQL：余额等于最低费、零余额、超额实际费用和上�
       userId: failed.id,
       productId: "deepseek-v4-flash",
       messages: [{ role: "user", content: "fail" }],
+      maxOutputTokens: 0,
     }),
     upstreamError,
   );
@@ -223,6 +233,79 @@ test("PostgreSQL：余额等于最低费、零余额、超额实际费用和上�
   assert.deepEqual(failedUsage.rows[0], { billing_status: "failed", cost_micros: "0" });
 
   for (const userId of [exact.id, zero.id, over.id, failed.id]) {
+    assert.equal((await store.getBalanceAudit(userId)).differenceMicros, 0);
+  }
+});
+
+test("PostgreSQL：Agent 最大预算预授权、部分失败结算与余额下界一致", async (t) => {
+  const context = await harness(t, { welcomeCreditsMicros: 10_000 });
+  if (!context) return;
+  const { store } = context;
+  const billingConfig = {
+    agent: { maxCostUsd: 0.001 },
+    pricing: { usdCny: 2, textMarkup: 1.5 },
+  };
+
+  const success = await store.ensureUser({ id: "990000000351", first_name: "Agent Success" });
+  const successGateway = fixedGateway({ inputTokens: 200, outputTokens: 100 });
+  successGateway.config = billingConfig;
+  const successResult = await new BillingService({ store, gateway: successGateway }).complete({
+    userId: success.id,
+    productId: "deepseek-v4-flash",
+    messages: [{ role: "user", content: "agent success" }],
+    maxOutputTokens: 100,
+    agent: true,
+  });
+  assert.equal(successResult.usage.costMicros, 1_200);
+  assert.equal(successResult.balanceMicros, 8_800);
+
+  const partial = await store.ensureUser({ id: "990000000352", first_name: "Agent Partial" });
+  const partialError = Object.assign(new Error("partial upstream failure"), {
+    usage: { prompt_tokens: 200, completion_tokens: 100 },
+  });
+  const partialGateway = fixedGateway({ error: partialError });
+  partialGateway.config = billingConfig;
+  await assert.rejects(
+    () => new BillingService({ store, gateway: partialGateway }).complete({
+      userId: partial.id,
+      productId: "deepseek-v4-flash",
+      messages: [{ role: "user", content: "agent partial" }],
+      maxOutputTokens: 100,
+      agent: true,
+    }),
+    partialError,
+  );
+  const partialUsage = await store.pool.query(
+    "SELECT billing_status,success,cost_micros FROM usage_records WHERE user_id=$1",
+    [partial.id],
+  );
+  assert.deepEqual(partialUsage.rows[0], {
+    billing_status: "failed",
+    success: false,
+    cost_micros: "1200",
+  });
+  assert.equal((await store.getUser(partial.id)).balanceMicros, 8_800);
+
+  const denied = await store.ensureUser({ id: "990000000353", first_name: "Agent Denied" });
+  const deniedGateway = fixedGateway();
+  deniedGateway.config = {
+    agent: { maxCostUsd: 0.004 },
+    pricing: { usdCny: 2, textMarkup: 1.5 },
+  };
+  await assert.rejects(
+    () => new BillingService({ store, gateway: deniedGateway }).complete({
+      userId: denied.id,
+      productId: "deepseek-v4-flash",
+      messages: [{ role: "user", content: "agent denied" }],
+      maxOutputTokens: 100,
+      agent: true,
+    }),
+    (error) => error.code === "INSUFFICIENT_BALANCE",
+  );
+  assert.equal(deniedGateway.calls, 0);
+  assert.equal((await store.getUser(denied.id)).balanceMicros, 10_000);
+
+  for (const userId of [success.id, partial.id, denied.id]) {
     assert.equal((await store.getBalanceAudit(userId)).differenceMicros, 0);
   }
 });
@@ -240,6 +323,7 @@ test("PostgreSQL：十个独立计费实例并发消费仍受数据库余额锁�
       userId: user.id,
       productId: "deepseek-v4-flash",
       messages: [{ role: "user", content: `request-${index}` }],
+      maxOutputTokens: 0,
     })));
     assert.equal(results.filter((item) => item.status === "fulfilled").length, 3);
     assert.equal(results.filter((item) => item.status === "rejected" && item.reason?.code === "INSUFFICIENT_BALANCE").length, 7);
