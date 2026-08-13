@@ -1,5 +1,16 @@
+import {
+  JA_MESSAGES,
+  LANGUAGE_STORAGE_KEY,
+  RU_MESSAGES,
+  normalizeLanguagePreference,
+  normalizeLocale,
+  resolveLocale,
+} from "./src/i18n.mjs";
+
 const telegram = window.Telegram?.WebApp;
 const EN_MESSAGES = Object.freeze({
+  "跟随系统": "System default",
+  "语言": "Language",
   "Tele API 中转站": "Tele API Relay",
   "Tele API 中转站用户与管理控制台": "Tele API Relay user and admin console",
   "返回首页": "Back to home",
@@ -163,26 +174,61 @@ const EN_MESSAGES = Object.freeze({
   "🚀 Tele API 中转站现已开放\n\n一个 Telegram Bot 即可使用 DeepSeek、Claude 与 OpenAI，支持余额、用量和 API Key 控制台。点击下方按钮创建你的 AI 助手。": "🚀 Tele API Relay is now live\n\nUse DeepSeek, Claude and OpenAI through one Telegram bot, with balance, usage and API key management. Tap below to create your AI assistant."
 });
 
-function normalizeLocale(value) {
-  const tag = String(value || "").trim().replace(/_/g, "-").toLowerCase();
-  return tag.startsWith("zh") ? "zh-CN" : "en";
+function readLanguagePreference() {
+  try {
+    return normalizeLanguagePreference(localStorage.getItem(LANGUAGE_STORAGE_KEY));
+  } catch {
+    return "auto";
+  }
 }
 
-function detectLocale() {
+function detectLocale(preference) {
   const queryLocale = new URLSearchParams(window.location.search).get("lang");
   const telegramLocale = telegram?.initDataUnsafe?.user?.language_code;
-  return normalizeLocale(queryLocale || telegramLocale || navigator.languages?.[0] || navigator.language);
+  if (preference !== "auto") return resolveLocale({ preference });
+  if (queryLocale && queryLocale !== "auto") return normalizeLocale(queryLocale);
+  return resolveLocale({
+    preference,
+    telegramLocale,
+    browserLocales: navigator.languages?.length ? navigator.languages : [navigator.language],
+  });
 }
 
-const activeLocale = detectLocale();
+const languagePreference = readLanguagePreference();
+const activeLocale = detectLocale(languagePreference);
+const ACTIVE_MESSAGES = activeLocale === "ja"
+  ? Object.freeze({ ...EN_MESSAGES, ...JA_MESSAGES })
+  : activeLocale === "ru"
+    ? Object.freeze({ ...EN_MESSAGES, ...RU_MESSAGES })
+    : activeLocale === "en"
+      ? EN_MESSAGES
+      : Object.freeze({});
 const state = { data: null, admin: null, preview: false, page: "home", newSecret: "", locale: activeLocale };
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 let toastTimer;
 
 function t(message, values = {}) {
-  const template = activeLocale === "en" ? EN_MESSAGES[message] || message : message;
+  const template = ACTIVE_MESSAGES[message] || message;
   return template.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? `{${key}}`));
+}
+
+function initializeLanguageControl() {
+  const select = $("#languageSelect");
+  if (!select) return;
+  select.value = languagePreference;
+  select.addEventListener("change", () => {
+    const preference = normalizeLanguagePreference(select.value);
+    try {
+      localStorage.setItem(LANGUAGE_STORAGE_KEY, preference);
+    } catch {
+      // Reloading still applies query/system detection when storage is unavailable.
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.delete("lang");
+    window.history.replaceState(null, "", url);
+    window.location.reload();
+  });
 }
 
 function applyLocale() {
@@ -199,7 +245,7 @@ function applyLocale() {
   for (const node of nodes) {
     const source = node.nodeValue;
     const trimmed = source.trim();
-    if (!trimmed || !EN_MESSAGES[trimmed]) continue;
+    if (!trimmed || !ACTIVE_MESSAGES[trimmed]) continue;
     node.nodeValue = source.replace(trimmed, t(trimmed));
   }
   for (const element of $$('[aria-label], [title], [placeholder]')) {
@@ -209,9 +255,9 @@ function applyLocale() {
   }
   const channelPost = $("#channelPost");
   if (channelPost) channelPost.value = t(channelPost.value.trim());
-  if (activeLocale === "en") {
+  if (activeLocale !== "zh-CN") {
     const codeSample = $(".docs-card pre code");
-    if (codeSample) codeSample.textContent = codeSample.textContent.replace('"content":"你好"', '"content":"Hello"');
+    if (codeSample) codeSample.textContent = codeSample.textContent.replace('"content":"你好"', `"content":"${t("你好")}"`);
   }
 }
 
@@ -823,6 +869,7 @@ function initializeTelegram() {
 
 async function initialize() {
   applyLocale();
+  initializeLanguageControl();
   initializeTelegram();
   try {
     if (!telegram?.initData) throw new Error("no-telegram-context");

@@ -23,6 +23,16 @@
     Helvetica, Arial, system-ui, sans-serif;
 }
 
+:root[lang="ja"] {
+  --font-ui: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI",
+    "Yu Gothic", Meiryo, "Noto Sans JP", system-ui, sans-serif;
+}
+
+:root[lang="ru"] {
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial,
+    "Noto Sans", system-ui, sans-serif;
+}
+
 * { box-sizing: border-box; }
 html { min-height: 100%; background: var(--bg); }
 body {
@@ -100,6 +110,29 @@ a { color: inherit; text-decoration: none; }
   letter-spacing: 1.2px;
 }
 .top-actions { display: flex; align-items: center; gap: 9px; }
+.language-control {
+  position: relative;
+  display: flex;
+  height: 30px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(18,33,51,.72);
+  color: #a9bbce;
+}
+.language-control > span { color: #64baf4; font-size: 10px; font-weight: 850; }
+.language-control select {
+  width: 72px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 9px;
+  cursor: pointer;
+}
+.language-control option { background: #101c2c; color: var(--text); }
 .status-chip {
   display: flex;
   align-items: center;
@@ -765,10 +798,13 @@ textarea { resize: vertical; line-height: 1.6; }
     border-radius: 0 0 28px 28px;
   }
 }
+@media (max-width: 520px) {
+  .status-chip { display: none; }
+}
 @media (max-width: 380px) {
   .admin-metrics { grid-template-columns: repeat(2,1fr); }
   .config-grid { grid-template-columns: 1fr; }
-  .status-chip { display: none; }
+  .language-control select { width: 58px; }
 }
 @media (prefers-reduced-motion: reduce) {
   * {

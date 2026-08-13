@@ -15,11 +15,12 @@ import { verifyTelegramInitData } from "./src/telegram-auth.mjs";
 import { BotService } from "./bot.mjs";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
-const publicFiles = new Set(["index.html", "styles.css", "app.js"]);
+const publicFiles = new Set(["index.html", "styles.css", "app.js", "src/i18n.mjs"]);
 const mimeTypes = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
 };

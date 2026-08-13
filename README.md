@@ -21,7 +21,8 @@
 - 用户首页、余额、产品选择、API Key、用量与账单视图。
 - Telegram Init Data HMAC 身份验证。
 - 管理员控制台：运营指标、用户调账、产品开关、模型和零售价设置、供应商连通测试、频道内容发布。
-- 前端语言与字体遵循 Telegram 用户语言和设备系统字体。
+- Mini App 支持简体中文、英语、日语和俄语；默认遵循 Telegram 用户语言与设备语言，也可在顶部手动选择并在本机持久保存。
+- 字体栈随当前界面语言和设备系统字体自动切换。
 
 ### API 中转网关
 
@@ -91,6 +92,7 @@ Telegram 用户
 │   ├── payments.mjs                   # Stars 退款编排
 │   ├── postgres-store.mjs             # 正式 PostgreSQL 数据层
 │   ├── store.mjs                      # 本地 JSON 开发后端
+│   ├── i18n.mjs                       # 语言检测、用户偏好与日语/俄语资源
 │   ├── providers.mjs                  # 外部模型协议适配
 │   ├── telegram-auth.mjs              # Mini App 签名验证
 │   └── telegram-client.mjs            # Bot API 客户端
