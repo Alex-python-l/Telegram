@@ -34,7 +34,7 @@ const BOT_TEXT = {
     cleared: "Conversation context cleared. Your next message starts a new conversation.",
     status: ({ models, balance }) => `Service is online\nAvailable chat models: ${models}\nBalance: ¥${balance}`,
     help: "Send a message to chat with the selected model. Use the Mini App to choose models, create relay API keys and manage billing. Video generation is intentionally available only through the relay API, not inside the Bot.",
-    unavailable: ({ message }) => `The model is temporarily unavailable: ${message}`,
+    unavailable: "The model is temporarily unavailable. Please try again later.",
     insufficient: "Insufficient balance. Please top up to continue.",
     lowBalance: "Low balance · Top up",
     paymentButton: "Pay with Telegram Stars",
@@ -42,6 +42,9 @@ const BOT_TEXT = {
     paymentNoticeInvalid: "A payment notification arrived but could not be validated. Please contact support.",
     paymentDuplicate: "This payment has already been credited.",
     paymentSuccess: ({ credit, balance }) => `Top-up successful: ¥${credit} credited.\nCurrent balance: ¥${balance}`,
+    productUnavailable: "This model is currently unavailable.",
+    productSelected: ({ product }) => `Switched to ${product}. You can send a message now.`,
+    actionFailed: "Unable to complete this action. Please try again.",
   },
   "zh-CN": {
     chooseModel: "选择模型", console: "打开控制台", apiKeys: "API 密钥", balanceButton: "余额与用量",
@@ -71,8 +74,21 @@ const BOT_TEXT = {
   },
 };
 
-function localeOf(user) {
-  return BOT_TEXT[user?.locale] ? user.locale : "en";
+function localeOf() {
+  // Product requirement: the Telegram Bot surface is English-only. Mini App
+  // language preferences remain independent and must not leak into callbacks
+  // triggered from an English Bot keyboard.
+  return "en";
+}
+
+const ENGLISH_PACK_LABELS = Object.freeze({
+  starter: "Starter pack",
+  standard: "Standard pack",
+  power: "Power pack",
+});
+
+function packLabel(pack) {
+  return ENGLISH_PACK_LABELS[pack?.id] || "Credit pack";
 }
 
 function t(user, key, values = {}) {
@@ -327,16 +343,15 @@ export class BotService {
   async sendWelcome(message, source = "direct") {
     const user = await this.ensureMessageUser(message);
     const product = await this.store.getProduct(user.selectedProductId);
-    const welcomeUser = { ...user, locale: "en" };
-    const sourceLine = source === "channel" ? t(welcomeUser, "channelSource") : "";
+    const sourceLine = source === "channel" ? t(user, "channelSource") : "";
     await this.sendText(
       message.chat.id,
-      t(welcomeUser, "welcome", {
+      t(user, "welcome", {
         sourceLine,
         product: product?.name || "DeepSeek V4 Flash",
         balance: formatCny(user.balanceMicros),
       }),
-      { replyTo: message.message_id, replyMarkup: await this.mainKeyboard(welcomeUser) },
+      { replyTo: message.message_id, replyMarkup: await this.mainKeyboard(user) },
     );
   }
 
@@ -345,7 +360,7 @@ export class BotService {
       replyMarkup: {
         inline_keyboard: TOPUP_PACKS.map((pack) => [
           {
-            text: `${pack.label} · ${pack.stars} Stars → ¥${formatCny(pack.creditsMicros)}`,
+            text: `${packLabel(pack)} · ${pack.stars} Stars → ¥${formatCny(pack.creditsMicros)}`,
             callback_data: `pack:${pack.id}`,
           },
         ]),
@@ -475,7 +490,7 @@ export class BotService {
       const insufficient = error instanceof BillingError && error.code === "INSUFFICIENT_BALANCE";
       await this.sendText(
         message.chat.id,
-        insufficient ? t(user, "insufficient") : t(user, "unavailable", { message: error.message }),
+        insufficient ? t(user, "insufficient") : t(user, "unavailable"),
         {
           replyTo: message.message_id,
           replyMarkup: insufficient
@@ -529,13 +544,13 @@ export class BotService {
       if (query.data?.startsWith("model:")) {
         const productId = query.data.slice(6);
         const product = (await this.availableProducts()).find((item) => item.id === productId);
-        if (!product) throw new Error("产品当前不可用");
+        if (!product) throw new Error(t(user, "productUnavailable"));
         await this.store.selectProduct(user.id, productId);
         await this.telegram.call("answerCallbackQuery", {
           callback_query_id: query.id,
-          text: `已切换到 ${product.name}`,
+          text: t(user, "productSelected", { product: product.name }),
         });
-        await this.sendText(query.message.chat.id, `已切换到 ${product.name}，现在可以直接发送消息。`, {
+        await this.sendText(query.message.chat.id, t(user, "productSelected", { product: product.name }), {
           replyMarkup: await this.mainKeyboard(await this.store.getUser(user.id)),
         });
         return;
@@ -546,14 +561,16 @@ export class BotService {
         await this.telegram.call("answerCallbackQuery", { callback_query_id: query.id });
         await this.sendText(
           query.message.chat.id,
-          `${invoice.pack.label} · ${invoice.pack.stars} Stars → ¥${formatCny(invoice.pack.creditsMicros)}`,
+          `${packLabel(invoice.pack)} · ${invoice.pack.stars} Stars → ¥${formatCny(invoice.pack.creditsMicros)}`,
           { replyMarkup: { inline_keyboard: [[{ text: t(user, "paymentButton"), url: invoice.link }]] } },
         );
       }
     } catch (error) {
       await this.telegram.call("answerCallbackQuery", {
         callback_query_id: query.id,
-        text: error.message.slice(0, 180),
+        text: /^[\x20-\x7E]+$/.test(String(error?.message || ""))
+          ? String(error.message).slice(0, 180)
+          : t(user, "actionFailed"),
         show_alert: true,
       });
     }

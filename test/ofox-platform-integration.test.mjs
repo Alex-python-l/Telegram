@@ -440,18 +440,29 @@ test("HTTP preferences persist locale and API chat rejects an API-only video mod
   assert.equal((await insufficientVideo.json()).code, "INSUFFICIENT_BALANCE");
 });
 
-test("Bot /start home is English even when the user previously selected another locale", async (context) => {
+test("every Bot home action remains English even when the Mini App locale is Chinese", async (context) => {
   const config = configFor("bot-home", { mockProviders: true });
   context.after(() => unlink(config.dataPath).catch(() => undefined));
   const store = await new Store(config).init();
   const sent = [];
+  const callbackAnswers = [];
   const telegram = {
     async call(method, body) {
       if (method === "sendMessage") {
         sent.push(body);
         return { message_id: sent.length };
       }
+      if (method === "answerCallbackQuery") {
+        callbackAnswers.push(body);
+        return true;
+      }
       throw new Error(`Unexpected Telegram method ${method}`);
+    },
+    async createTopupInvoiceLink() {
+      return {
+        link: "https://t.me/$english-invoice",
+        pack: { id: "starter", label: "入门包", stars: 50, creditsMicros: 5_000_000 },
+      };
     },
   };
   const service = new BotService({
@@ -474,6 +485,34 @@ test("Bot /start home is English even when the user previously selected another 
   assert.ok(buttons.some((button) => button.text.includes("API keys") && button.web_app.url.includes("page=keys")));
   assert.ok(buttons.some((button) => button.text.includes("Language") && button.web_app.url.includes("page=language")));
   assert.equal(buttons.some((button) => button.callback_data?.startsWith("model:")), false);
+
+  const callback = (data, id) => service.handleCallback({
+    id,
+    data,
+    from: { id: 42, first_name: "Owner" },
+    message: { message_id: 7, chat: { id: 42, type: "private" } },
+  });
+  await callback("balance", "balance-callback");
+  await callback("topup", "topup-callback");
+  await callback("clear", "clear-callback");
+  await callback("help", "help-callback");
+  await callback("model:deepseek-v4-flash", "model-callback");
+  await callback("pack:starter", "pack-callback");
+
+  const botText = sent
+    .flatMap((message) => [
+      message.text,
+      ...(message.reply_markup?.inline_keyboard?.flat().map((button) => button.text) || []),
+    ])
+    .filter(Boolean)
+    .join("\n");
+  const callbackText = callbackAnswers.map((answer) => answer.text || "").join("\n");
+  assert.doesNotMatch(botText, /[\u3400-\u9fff]/);
+  assert.doesNotMatch(callbackText, /[\u3400-\u9fff]/);
+  assert.match(botText, /Balance:/);
+  assert.match(botText, /Starter pack · 50 Stars/);
+  assert.match(botText, /Conversation context cleared/);
+  assert.match(botText, /Switched to DeepSeek V4 Flash/);
 });
 
 test("Bot receiveUpdate propagates queued processing failures to the webhook", async () => {
