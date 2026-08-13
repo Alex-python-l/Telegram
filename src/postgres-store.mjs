@@ -694,13 +694,20 @@ export class PostgresStore {
 
   async completeTelegramRefund(refundId) {
     return this.withTransaction(async (client) => {
+      const refundPointer = await client.query(
+        "SELECT payment_id FROM payment_refunds WHERE id=$1",
+        [refundId],
+      );
+      if (!refundPointer.rowCount) throw businessError("REFUND_NOT_FOUND", "退款记录不存在");
+      const payment = await client.query(
+        "SELECT * FROM payments WHERE id=$1 FOR UPDATE",
+        [refundPointer.rows[0].payment_id],
+      );
       const refundResult = await client.query(
         "SELECT * FROM payment_refunds WHERE id=$1 FOR UPDATE",
         [refundId],
       );
-      if (!refundResult.rowCount) throw businessError("REFUND_NOT_FOUND", "退款记录不存在");
       const refund = refundResult.rows[0];
-      const payment = await client.query("SELECT * FROM payments WHERE id=$1 FOR UPDATE", [refund.payment_id]);
       if (refund.status === "completed") {
         return {
           duplicate: true,
@@ -744,11 +751,19 @@ export class PostgresStore {
 
   async failTelegramRefund(refundId, error) {
     return this.withTransaction(async (client) => {
+      const refundPointer = await client.query(
+        "SELECT payment_id FROM payment_refunds WHERE id=$1",
+        [refundId],
+      );
+      if (!refundPointer.rowCount) throw businessError("REFUND_NOT_FOUND", "退款记录不存在");
+      await client.query(
+        "SELECT id FROM payments WHERE id=$1 FOR UPDATE",
+        [refundPointer.rows[0].payment_id],
+      );
       const refund = await client.query(
         "SELECT * FROM payment_refunds WHERE id=$1 FOR UPDATE",
         [refundId],
       );
-      if (!refund.rowCount) throw businessError("REFUND_NOT_FOUND", "退款记录不存在");
       if (refund.rows[0].status === "completed") return mapRefund(refund.rows[0]);
       const message = String(error?.message || error || "Telegram 退款失败").slice(0, 240);
       const failed = await client.query(
