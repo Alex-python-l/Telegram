@@ -1,0 +1,49 @@
+services:
+  database:
+    image: postgres:16.10-alpine
+    container_name: tele-api-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tele_api}
+      POSTGRES_USER: ${POSTGRES_USER:-tele_api}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - tele_api_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    security_opt:
+      - no-new-privileges:true
+
+  tele-api-relay:
+    build:
+      context: .
+    container_name: tele-api-relay
+    restart: unless-stopped
+    env_file:
+      - .env
+      - .runtime.env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 4173
+      DATA_PATH: /app/data/store.json
+      DATABASE_URL: postgresql://${POSTGRES_USER:-tele_api}:${POSTGRES_PASSWORD}@database:5432/${POSTGRES_DB:-tele_api}
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
+      DEEPSEEK_ENV_PATH: /run/secrets/deepseek.env
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:4173:4173"
+    volumes:
+      - ./data:/app/data:ro
+      - ./Confidential.env:/run/secrets/deepseek.env:ro
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  tele_api_postgres_data:

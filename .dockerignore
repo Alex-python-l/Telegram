@@ -1,0 +1,11 @@
+.env
+.runtime.env
+Confidential.env
+data/
+.playwright-cli/
+output/
+tools/
+backups/
+.git/
+node_modules/
+npm-debug.log*

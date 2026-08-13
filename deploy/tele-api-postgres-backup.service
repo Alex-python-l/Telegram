@@ -1,0 +1,8 @@
+[Unit]
+Description=Tele API PostgreSQL backup
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /opt/tele-api-relay/scripts/backup-postgres.sh

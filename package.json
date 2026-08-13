@@ -1,0 +1,29 @@
+{
+  "name": "tele-api-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "bot": "node bot.mjs",
+    "bot:check": "node bot.mjs --check",
+    "bot:smoke": "node bot.mjs --smoke=deepseek",
+    "smoke:deepseek": "node bot.mjs --smoke=deepseek",
+    "smoke:claude": "node bot.mjs --smoke=anthropic",
+    "smoke:openai": "node bot.mjs --smoke=openai",
+    "providers:discover": "node scripts/discover-models.mjs",
+    "db:import-json": "node scripts/import-json-to-postgres.mjs",
+    "db:smoke": "node scripts/postgres-smoke.mjs",
+    "test": "node --test",
+    "test:postgres": "node --test test/postgres-money.test.mjs",
+    "test:production": "node --test test/platform.test.mjs test/postgres-money.test.mjs",
+    "test:syntax": "node --check server.mjs && node --check bot.mjs && node --check app.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "pg": "^8.23.0"
+  }
+}

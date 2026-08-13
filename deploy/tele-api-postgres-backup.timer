@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Tele API PostgreSQL backup
+
+[Timer]
+OnCalendar=*-*-* 03:20:00 Asia/Shanghai
+Persistent=true
+RandomizedDelaySec=10m
+Unit=tele-api-postgres-backup.service
+
+[Install]
+WantedBy=timers.target
