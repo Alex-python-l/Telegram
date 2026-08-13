@@ -8,7 +8,7 @@ export class TelegramClient {
   }
 
   async call(method, payload = {}, timeoutMs = 35_000) {
-    if (!this.token) throw new Error("Telegram Bot Token 未配置");
+    if (!this.token) throw new Error("Telegram Bot token is not configured");
     const response = await fetch(`${this.baseUrl}/${method}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -18,7 +18,7 @@ export class TelegramClient {
     const data = await response.json().catch(() => null);
     if (!response.ok || !data?.ok) {
       const description = data?.description || `HTTP ${response.status}`;
-      throw new Error(`Telegram ${method} 失败：${description}`);
+      throw new Error(`Telegram ${method} failed: ${description}`);
     }
     return data.result;
   }
@@ -51,7 +51,7 @@ export class TelegramClient {
     });
     const link = await this.call("createInvoiceLink", {
       title: `Tele API ${label}`,
-      description: `${pack.stars} Stars for ¥${(pack.creditsMicros / 1_000_000).toFixed(2)} in service credits`,
+      description: `${pack.stars} Stars for ${(pack.creditsMicros / 1_000_000).toFixed(2)} service credits`,
       payload,
       provider_token: "",
       currency: "XTR",

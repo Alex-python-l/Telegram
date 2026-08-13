@@ -426,7 +426,7 @@ test("HTTP preferences persist locale and API chat rejects an API-only video mod
     }),
   });
   assert.equal(rejected.status, 400);
-  assert.match((await rejected.json()).error, /不支持文字对话/);
+  assert.match((await rejected.json()).error, /does not support text chat/);
   const insufficientVideo = await fetch(`${base}/v1/videos`, {
     method: "POST",
     headers: {

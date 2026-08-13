@@ -144,7 +144,7 @@ function publicUser(user) {
   return {
     id: user.id,
     username: user.username || "",
-    firstName: user.firstName || "用户",
+    firstName: user.firstName || "User",
     lastName: user.lastName || "",
     role: user.role,
     locale: user.locale || "en",
@@ -273,7 +273,7 @@ export class Store {
 
   async ensureUser(profile) {
     const id = String(profile?.id || "");
-    if (!id) throw new Error("缺少 Telegram 用户 ID");
+    if (!id) throw new Error("Telegram user ID is missing");
     return this.mutate((state) => {
       let user = state.users[id];
       if (!user) {
@@ -281,7 +281,7 @@ export class Store {
         user = {
           id,
           username: profile.username || "",
-          firstName: profile.first_name || profile.firstName || "用户",
+          firstName: profile.first_name || profile.firstName || "User",
           lastName: profile.last_name || profile.lastName || "",
           role: isOwner ? "admin" : "user",
           locale: "en",
@@ -299,7 +299,7 @@ export class Store {
           userId: id,
           type: "welcome_credit",
           amountMicros: user.balanceMicros,
-          note: isOwner ? "管理员初始额度" : "新用户体验额度",
+          note: isOwner ? "Administrator opening credits" : "Welcome credits",
           createdAt: now(),
         });
       } else {
@@ -409,7 +409,7 @@ export class Store {
 
   async recordProviderCheck(provider, check) {
     const key = String(provider || "").slice(0, 32);
-    if (!key) throw new Error("缺少供应商名称");
+    if (!key) throw new Error("Provider name is missing");
     return this.mutate((state) => {
       state.providerChecks ||= {};
       const record = {
@@ -430,18 +430,18 @@ export class Store {
     return this.mutate((state) => {
       const user = state.users[String(userId)];
       const product = state.products.find((item) => item.id === productId);
-      if (!user) throw new Error("用户不存在");
-      if (!product?.enabled) throw new Error("产品当前不可用");
+      if (!user) throw new Error("User not found");
+      if (!product?.enabled) throw new Error("This model is currently unavailable");
       user.selectedProductId = productId;
       return publicUser(user);
     });
   }
 
-  async createApiKey(userId, name = "默认密钥") {
+  async createApiKey(userId, name = "Default key") {
     const raw = `relay_${randomBytes(24).toString("base64url")}`;
     const record = {
       id: randomUUID(),
-      name: String(name || "默认密钥").slice(0, 40),
+      name: String(name || "Default key").slice(0, 40),
       prefix: raw.slice(0, 12),
       last4: raw.slice(-4),
       hash: hashKey(raw),
@@ -451,9 +451,9 @@ export class Store {
     };
     await this.mutate((state) => {
       const user = state.users[String(userId)];
-      if (!user) throw new Error("用户不存在");
+      if (!user) throw new Error("User not found");
       if (user.apiKeys.filter((key) => key.active).length >= 5) {
-        throw new Error("每个账户最多保留 5 个有效密钥");
+        throw new Error("Each account can have up to 5 active API keys");
       }
       user.apiKeys.push(record);
     });
@@ -463,7 +463,7 @@ export class Store {
   async revokeApiKey(userId, keyId) {
     return this.mutate((state) => {
       const key = state.users[String(userId)]?.apiKeys.find((item) => item.id === keyId);
-      if (!key) throw new Error("密钥不存在");
+      if (!key) throw new Error("API key not found");
       key.active = false;
       key.revokedAt = now();
       return publicKey(key);
@@ -714,7 +714,7 @@ export class Store {
   async recordUsage(userId, entry) {
     return this.mutate((state) => {
       const user = state.users[String(userId)];
-      if (!user) throw new Error("用户不存在");
+      if (!user) throw new Error("User not found");
       const charged = Math.min(
         Math.max(0, Number(entry.costMicros || 0)),
         Math.max(0, user.balanceMicros),
@@ -875,7 +875,7 @@ export class Store {
   async adjustBalance(userId, amountMicros, { type = "admin_adjustment", note = "" } = {}) {
     return this.mutate((state) => {
       const user = state.users[String(userId)];
-      if (!user) throw new Error("用户不存在");
+      if (!user) throw new Error("User not found");
       const applied = Number(amountMicros || 0);
       user.balanceMicros += applied;
       state.ledger.push({
@@ -896,7 +896,7 @@ export class Store {
       const existing = state.payments.find((item) => item.telegramChargeId === chargeId);
       if (existing) return { duplicate: true, user: publicUser(state.users[String(userId)]) };
       const user = state.users[String(userId)];
-      if (!user) throw new Error("用户不存在");
+      if (!user) throw new Error("User not found");
       user.balanceMicros += pack.creditsMicros;
       const record = {
         id: randomUUID(),
@@ -1002,7 +1002,7 @@ export class Store {
     ];
     return this.mutate((state) => {
       const product = state.products.find((item) => item.id === productId);
-      if (!product) throw new Error("产品不存在");
+      if (!product) throw new Error("Model not found");
       for (const key of allowed) {
         if (Object.hasOwn(patch, key)) product[key] = patch[key];
       }

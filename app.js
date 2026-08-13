@@ -19,7 +19,7 @@ const EN_MESSAGES = Object.freeze({
   "欢迎回来": "Welcome back",
   "一个账户，连接三家主流 AI。": "One account for three leading AI providers.",
   "可用服务余额": "Available balance",
-  "CNY 额度": "CNY credits",
+  "服务积分": "Service credits",
   "充值余额": "Add credits",
   "创建 API Key": "Create API key",
   "本月调用": "Calls this month",
@@ -142,8 +142,8 @@ const EN_MESSAGES = Object.freeze({
   "尚无检查记录": "No checks yet",
   "未配置地址": "Address not configured",
   "上游模型": "Upstream model",
-  "输入 ¥/百万 Token": "Input ¥ / million tokens",
-  "输出 ¥/百万 Token": "Output ¥ / million tokens",
+  "输入积分/百万 Token": "Input credits / million tokens",
+  "输出积分/百万 Token": "Output credits / million tokens",
   "测试上游": "Test provider",
   "保存产品配置": "Save product settings",
   "{count} 次调用": "{count} calls",
@@ -315,25 +315,72 @@ function applyLocale() {
   }
   const channelPost = $("#channelPost");
   if (channelPost) channelPost.value = t(channelPost.value.trim());
+  const balanceBadge = $(".balance-badge");
+  if (balanceBadge) balanceBadge.textContent = creditLabel();
   if (activeLocale !== "zh-CN") {
     const codeSample = $(".docs-card pre code");
     if (codeSample) codeSample.textContent = codeSample.textContent.replace('"content":"你好"', `"content":"${t("你好")}"`);
   }
+  document.documentElement.classList.remove("i18n-pending");
 }
 
-function formatCny(micros, digits = 2) {
-  return new Intl.NumberFormat(activeLocale, {
-    style: "currency",
-    currency: "CNY",
+function creditUnit() {
+  return {
+    "zh-CN": "积分",
+    ja: "クレジット",
+    ru: "кредитов",
+  }[activeLocale] || "credits";
+}
+
+function creditLabel() {
+  return {
+    "zh-CN": "服务积分",
+    ja: "サービスクレジット",
+    ru: "Сервисные кредиты",
+  }[activeLocale] || "Service credits";
+}
+
+function packDisplayLabel(pack) {
+  return t({ starter: "入门包", standard: "标准包", power: "畅用包" }[pack?.id] || pack?.label || "Credit pack");
+}
+
+function ledgerNote(item) {
+  const note = String(item?.note || item?.type || "");
+  const known = {
+    "管理员初始额度": { en: "Administrator opening credits", "zh-CN": "管理员初始额度", ja: "管理者初期クレジット", ru: "Начальные кредиты администратора" },
+    "新用户体验额度": { en: "Welcome credits", "zh-CN": "新用户体验额度", ja: "ウェルカムクレジット", ru: "Приветственные кредиты" },
+    "Telegram Stars 退款扣回额度": { en: "Telegram Stars refund reversal", "zh-CN": "Telegram Stars 退款扣回额度", ja: "Telegram Stars 払い戻し調整", ru: "Списание при возврате Telegram Stars" },
+  };
+  if (known[note]) return known[note][activeLocale] || known[note].en;
+  const packNames = {
+    en: ["Starter pack", "Standard pack", "Power pack"],
+    "zh-CN": ["入门包", "标准包", "畅用包"],
+    ja: ["スターターパック", "スタンダードパック", "パワーパック"],
+    ru: ["Стартовый пакет", "Стандартный пакет", "Расширенный пакет"],
+  }[activeLocale] || ["Starter pack", "Standard pack", "Power pack"];
+  return note
+    .replace(/^入门包(?= · \d+ Stars$)/, packNames[0])
+    .replace(/^标准包(?= · \d+ Stars$)/, packNames[1])
+    .replace(/^畅用包(?= · \d+ Stars$)/, packNames[2]);
+}
+
+function formatCredits(micros, digits = 2, suffix = true) {
+  const value = new Intl.NumberFormat(activeLocale, {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(Number(micros || 0) / 1_000_000);
+  return suffix ? `${value} ${creditUnit()}` : value;
 }
 
 function formatNumber(value) {
   return new Intl.NumberFormat(activeLocale, {
     notation: Number(value) > 9999 ? "compact" : "standard",
   }).format(Number(value || 0));
+}
+
+function numericInputValue(value) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : "";
 }
 
 function escapeHtml(value) {
@@ -626,12 +673,12 @@ function modalityLabel(product) {
 
 function productPricingLabel(product) {
   if (normalizedProductModalities(product).includes("video")) return t("按生成量计费");
-  const input = Number(product.inputCnyPerMillion);
-  const output = Number(product.outputCnyPerMillion);
+  const input = Number(product.inputCreditsPerMillion ?? product.inputCnyPerMillion);
+  const output = Number(product.outputCreditsPerMillion ?? product.outputCnyPerMillion);
   if (!Number.isFinite(input) || !Number.isFinite(output)) return "";
   return t("输入 {input} · 输出 {output}", {
-    input: `¥${input}/M`,
-    output: `¥${output}/M`,
+    input: `${input} ${creditUnit()}/M`,
+    output: `${output} ${creditUnit()}/M`,
   });
 }
 
@@ -698,7 +745,7 @@ function usageRow(item, compact = false) {
     (compact ? "" : " · " + formatNumber(item.inputTokens + item.outputTokens) + " tokens") +
     "</small></span>" +
     '<span class="activity-cost">' +
-    (item.success ? formatCny(item.costMicros, 4) : t("失败")) +
+    (item.success ? formatCredits(item.costMicros, 4) : t("失败")) +
     "</span></div>";
 }
 
@@ -711,13 +758,13 @@ function renderUser() {
   $("#profileName").textContent = name;
   $("#profileUsername").textContent = user.username ? "@" + user.username : "Telegram ID " + user.id;
   $("#rolePill").textContent = user.role.toUpperCase();
-  $("#balance").textContent = formatCny(user.balanceMicros);
+  $("#balance").textContent = formatCredits(user.balanceMicros, 2, false);
   $("#metricCalls").textContent = formatNumber(metrics.calls);
   $("#metricTokens").textContent = formatNumber(metrics.inputTokens + metrics.outputTokens);
-  $("#metricSpend").textContent = formatCny(metrics.spendMicros);
+  $("#metricSpend").textContent = formatCredits(metrics.spendMicros, 2, false);
   $("#usageInput").textContent = formatNumber(metrics.inputTokens);
   $("#usageOutput").textContent = formatNumber(metrics.outputTokens);
-  $("#usageSpend").textContent = formatCny(metrics.spendMicros);
+  $("#usageSpend").textContent = formatCredits(metrics.spendMicros);
   $("#botLink").href = state.data.links.bot;
   const channelLink = $("#channelLink");
   channelLink.href = state.data.links.channel || "#";
@@ -734,10 +781,10 @@ function renderUser() {
     : '<div class="empty-state">' + escapeHtml(t("暂无用量记录")) + '</div>';
   $("#ledgerList").innerHTML = state.data.recentLedger.length
     ? state.data.recentLedger.map((item) =>
-      '<div class="ledger-row"><span><strong>' + escapeHtml(item.note || item.type) +
+      '<div class="ledger-row"><span><strong>' + escapeHtml(ledgerNote(item)) +
       "</strong><small>" + new Date(item.createdAt).toLocaleString(activeLocale) +
       '</small></span><b class="' + (item.amountMicros >= 0 ? "positive" : "") + '">' +
-      (item.amountMicros >= 0 ? "+" : "") + formatCny(item.amountMicros) + "</b></div>"
+      (item.amountMicros >= 0 ? "+" : "") + formatCredits(item.amountMicros) + "</b></div>"
     ).join("")
     : '<div class="empty-state">' + escapeHtml(t("暂无余额流水")) + '</div>';
   $("#keyList").innerHTML = user.apiKeys.length
@@ -750,9 +797,9 @@ function renderUser() {
     : '<div class="empty-state"><strong>' + escapeHtml(t("还没有 API Key")) + '</strong><p>' + escapeHtml(t("创建后即可通过统一网关调用多种 AI 模型。")) + '</p></div>';
   $("#packGrid").innerHTML = state.data.topupPacks.map((pack, index) =>
     '<button class="pack-card ' + (index === 1 ? "recommended" : "") +
-    '" data-topup-pack="' + escapeHtml(pack.id) + '"><span>' + escapeHtml(t(pack.label)) +
+    '" data-topup-pack="' + escapeHtml(pack.id) + '"><span>' + escapeHtml(packDisplayLabel(pack)) +
     "</span><strong>" + pack.stars + "<small> Stars</small></strong><b>" +
-    escapeHtml(t("{amount} 额度", { amount: formatCny(pack.creditsMicros) })) + "</b>" +
+    escapeHtml(formatCredits(pack.creditsMicros)) + "</b>" +
     (index === 1 ? "<i>" + escapeHtml(t("推荐")) + "</i>" : "") + "</button>"
   ).join("");
 }
@@ -794,7 +841,7 @@ function renderAdmin() {
   if (!admin) return;
   $("#adminUsers").textContent = formatNumber(admin.metrics.users);
   $("#adminCalls").textContent = formatNumber(admin.metrics.calls);
-  $("#adminRevenue").textContent = formatCny(admin.metrics.revenueMicros);
+  $("#adminRevenue").textContent = formatCredits(admin.metrics.revenueMicros);
   $("#adminStars").textContent = formatNumber(admin.metrics.stars);
   const labels = {
     telegram: "Telegram Bot",
@@ -886,9 +933,9 @@ function renderAdmin() {
     escapeHtml(product.provider) + '</small></div><label class="switch"><input type="checkbox" data-field="enabled" ' +
     (product.enabled ? "checked" : "") + '><span></span></label></div>' +
     '<label>' + escapeHtml(t("上游模型")) + '<input data-field="model" value="' + escapeHtml(product.model) + '"></label>' +
-    '<div class="form-grid"><label>' + escapeHtml(t("输入 ¥/百万 Token")) + '<input type="number" step="0.01" data-field="inputCnyPerMillion" value="' +
-    Number(product.inputCnyPerMillion) + '"></label><label>' + escapeHtml(t("输出 ¥/百万 Token")) + '<input type="number" step="0.01" data-field="outputCnyPerMillion" value="' +
-    Number(product.outputCnyPerMillion) + '"></label></div>' +
+    '<div class="form-grid"><label>' + escapeHtml(t("输入积分/百万 Token")) + '<input type="number" step="0.01" data-field="inputCnyPerMillion" value="' +
+    numericInputValue(product.inputCnyPerMillion) + '"></label><label>' + escapeHtml(t("输出积分/百万 Token")) + '<input type="number" step="0.01" data-field="outputCnyPerMillion" value="' +
+    numericInputValue(product.outputCnyPerMillion) + '"></label></div>' +
     '<div class="provider-check ' + escapeHtml(diagnostic.status) + '"><span><i></i><b>' +
     escapeHtml(statusLabel) + '</b><small>' + escapeHtml(diagnostic.host || t("未配置地址")) + " · " +
     escapeHtml(diagnostic.protocol || "-") + " · " + escapeHtml(checkedAt) + '</small></span><button class="button ghost" data-test-provider="' +
@@ -903,7 +950,7 @@ function renderAdmin() {
     (user.username ? " @" + escapeHtml(user.username) : "") +
     "</strong><small>ID " + escapeHtml(user.id) + " · " + escapeHtml(t("{count} 次调用", { count: user.calls })) +
     '</small></span><span class="user-balance"><b>' +
-    formatCny(user.balanceMicros) + '</b><button data-adjust-user="' +
+    formatCredits(user.balanceMicros) + '</b><button data-adjust-user="' +
     escapeHtml(user.id) + '">' + escapeHtml(t("调账")) + '</button></span></div>'
   ).join("");
 }
@@ -1064,7 +1111,7 @@ document.addEventListener("click", async (event) => {
     const note = prompt(t("调账备注"), t("运营赠送")) || t("手工调账");
     api("/api/admin/users/" + encodeURIComponent(adjust.dataset.adjustUser) + "/balance", {
       method: "POST",
-      body: JSON.stringify({ amountCny: Number(amount), note }),
+      body: JSON.stringify({ amountCredits: Number(amount), note }),
     })
       .then(loadAdmin)
       .then(() => showToast(t("余额已调整")))

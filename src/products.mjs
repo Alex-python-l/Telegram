@@ -1,7 +1,7 @@
 export const TOPUP_PACKS = Object.freeze([
-  { id: "starter", label: "入门包", stars: 50, creditsMicros: 5_000_000 },
-  { id: "standard", label: "标准包", stars: 100, creditsMicros: 12_000_000 },
-  { id: "power", label: "畅用包", stars: 300, creditsMicros: 40_000_000 },
+  { id: "starter", label: "Starter pack", stars: 50, creditsMicros: 5_000_000 },
+  { id: "standard", label: "Standard pack", stars: 100, creditsMicros: 12_000_000 },
+  { id: "power", label: "Power pack", stars: 300, creditsMicros: 40_000_000 },
 ]);
 
 export const LEGACY_OFOX_MODELS = Object.freeze({
@@ -103,6 +103,8 @@ export function calculateChargeMicros(product, usage) {
 export function publicProduct(product, configured = true) {
   return {
     ...product,
+    inputCreditsPerMillion: Number(product.inputCnyPerMillion || 0),
+    outputCreditsPerMillion: Number(product.outputCnyPerMillion || 0),
     available: Boolean(product.enabled && configured),
   };
 }
@@ -119,4 +121,10 @@ export function isVideoProduct(product) {
 
 export function formatCny(micros) {
   return (Number(micros || 0) / 1_000_000).toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
+}
+
+// Public-facing balances are platform credits, not fiat. Keep formatCny as a
+// compatibility alias for internal callers while new UI code uses this name.
+export function formatCredits(micros) {
+  return formatCny(micros);
 }

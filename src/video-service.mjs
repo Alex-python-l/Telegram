@@ -128,6 +128,9 @@ function publicJob(job) {
     output_url: job.outputUrl || job.resultUrls?.[0] || null,
     error: job.errorMessage || job.error ? { message: job.errorMessage || job.error } : null,
     billing: {
+      unit: "credits",
+      reserved_micros: Number(job.reservedMicros || 0),
+      cost_micros: Number(job.actualCostMicros || 0),
       reserved_micros_cny: Number(job.reservedMicros || 0),
       cost_micros_cny: Number(job.actualCostMicros || 0),
     },

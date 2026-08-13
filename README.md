@@ -66,6 +66,8 @@ curl https://your-domain.example/v1/videos \
 
 ### 资金与计费安全
 
+- 面向用户的余额与价格统一显示为平台 `Service credits`，不再把余额描述成人民币或美元；`1 credit = 1,000,000` 个内部微单位。
+- 现有数据库金额保持不变。公开 API 新字段使用 `unit: "credits"`、`cost_micros`、`balance_micros` 和每百万 Token 的通用价格字段；旧的 `*_cny` 字段暂时保留为兼容别名。
 - PostgreSQL 行锁和事务保证支付、扣费、调账与退款的一致性。
 - 同一 Telegram 交易 ID 并发提交只会入账一次。
 - 支付会验证用户、套餐、币种、Stars 金额、订单载荷和非空交易 ID。

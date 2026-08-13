@@ -140,26 +140,26 @@ function normalizeCatalogModel(model, source = "ofox") {
 
 function validateTelegramPayment(userId, payment, pack) {
   const chargeId = String(payment?.telegram_payment_charge_id || "").trim();
-  if (!chargeId) throw businessError("INVALID_PAYMENT_CHARGE_ID", "支付交易 ID 不能为空");
+  if (!chargeId) throw businessError("INVALID_PAYMENT_CHARGE_ID", "Payment transaction ID cannot be empty");
   const canonicalPack = TOPUP_PACKS.find((item) => item.id === pack?.id);
   if (
     !canonicalPack ||
     number(pack?.stars) !== number(canonicalPack.stars) ||
     number(pack?.creditsMicros) !== number(canonicalPack.creditsMicros)
   ) {
-    throw businessError("INVALID_PAYMENT_PACK", "充值套餐无效");
+    throw businessError("INVALID_PAYMENT_PACK", "Invalid top-up pack");
   }
   if (payment?.currency !== "XTR") {
-    throw businessError("INVALID_PAYMENT_CURRENCY", "充值币种必须为 XTR");
+    throw businessError("INVALID_PAYMENT_CURRENCY", "Top-up currency must be XTR");
   }
   if (number(payment?.total_amount) !== number(canonicalPack.stars)) {
-    throw businessError("INVALID_PAYMENT_AMOUNT", "充值 Stars 金额与套餐不一致");
+    throw businessError("INVALID_PAYMENT_AMOUNT", "The Stars amount does not match the top-up pack");
   }
   let payload;
   try {
     payload = JSON.parse(String(payment?.invoice_payload || ""));
   } catch {
-    throw businessError("INVALID_PAYMENT_PAYLOAD", "支付订单载荷无效");
+    throw businessError("INVALID_PAYMENT_PAYLOAD", "Invalid payment order payload");
   }
   if (
     payload?.v !== 1 ||
@@ -167,7 +167,7 @@ function validateTelegramPayment(userId, payment, pack) {
     String(payload?.userId || "") !== String(userId) ||
     payload?.packId !== canonicalPack.id
   ) {
-    throw businessError("PAYMENT_ORDER_MISMATCH", "支付订单与用户或套餐不一致");
+    throw businessError("PAYMENT_ORDER_MISMATCH", "The payment order does not match the user or top-up pack");
   }
   return { chargeId, invoicePayload: JSON.stringify(payload), pack: canonicalPack };
 }
@@ -187,7 +187,7 @@ function mapUser(row, apiKeys = []) {
   return {
     id: String(row.telegram_id),
     username: row.username || "",
-    firstName: row.first_name || "用户",
+    firstName: row.first_name || "User",
     lastName: row.last_name || "",
     role: row.role,
     locale: row.locale || "en",
@@ -335,10 +335,10 @@ function mapVideoJob(row) {
 
 export class PostgresStore {
   constructor(config) {
-    if (!config.databaseUrl) throw new Error("缺少 DATABASE_URL");
+    if (!config.databaseUrl) throw new Error("DATABASE_URL is missing");
     const schema = String(config.databaseSchema || "").trim();
     if (schema && !/^[a-z][a-z0-9_]{0,62}$/.test(schema)) {
-      throw new Error("DATABASE_SCHEMA 格式无效");
+      throw new Error("Invalid DATABASE_SCHEMA format");
     }
     this.config = config;
     this.pool = new Pool({
@@ -467,7 +467,7 @@ export class PostgresStore {
 
   async ensureUser(profile) {
     const id = String(profile?.id || "");
-    if (!id) throw new Error("缺少 Telegram 用户 ID");
+    if (!id) throw new Error("Telegram user ID is missing");
     return this.withTransaction(async (client) => {
       const existing = await client.query("SELECT * FROM users WHERE telegram_id = $1 FOR UPDATE", [id]);
       if (!existing.rowCount) {
@@ -479,14 +479,14 @@ export class PostgresStore {
              selected_product_id, created_at, last_seen_at
            ) VALUES ($1,$2,$3,$4,$5,$6,'deepseek-v4-flash',NOW(),NOW())`,
           [
-            id, profile.username || "", profile.first_name || profile.firstName || "用户",
+            id, profile.username || "", profile.first_name || profile.firstName || "User",
             profile.last_name || profile.lastName || "", isOwner ? "admin" : "user", balance,
           ],
         );
         await client.query(
           `INSERT INTO balance_ledger (id, user_id, type, amount_micros, note)
            VALUES ($1,$2,'welcome_credit',$3,$4)`,
-          [randomUUID(), id, balance, isOwner ? "管理员初始额度" : "新用户体验额度"],
+          [randomUUID(), id, balance, isOwner ? "Administrator opening credits" : "Welcome credits"],
         );
       } else {
         const current = existing.rows[0];
@@ -647,7 +647,7 @@ export class PostgresStore {
 
   async recordProviderCheck(provider, check) {
     const key = String(provider || "").slice(0, 32);
-    if (!key) throw new Error("缺少供应商名称");
+    if (!key) throw new Error("Provider name is missing");
     const result = await this.pool.query(
       `INSERT INTO provider_checks (
          provider, success, model, message, target, latency_ms, checked_at
@@ -676,23 +676,23 @@ export class PostgresStore {
     );
     if (!result.rowCount) {
       const user = await this.getRawUser(userId);
-      if (!user) throw new Error("用户不存在");
-      throw new Error("产品当前不可用");
+      if (!user) throw new Error("User not found");
+      throw new Error("This model is currently unavailable");
     }
     return this.getUser(userId);
   }
 
-  async createApiKey(userId, name = "默认密钥") {
+  async createApiKey(userId, name = "Default key") {
     const raw = `relay_${randomBytes(24).toString("base64url")}`;
     const record = {
-      id: randomUUID(), name: String(name || "默认密钥").slice(0, 40),
+      id: randomUUID(), name: String(name || "Default key").slice(0, 40),
       prefix: raw.slice(0, 12), last4: raw.slice(-4), hash: hashKey(raw),
     };
     const row = await this.withTransaction(async (client) => {
       const user = await client.query("SELECT telegram_id FROM users WHERE telegram_id=$1 FOR UPDATE", [String(userId)]);
-      if (!user.rowCount) throw new Error("用户不存在");
+      if (!user.rowCount) throw new Error("User not found");
       const count = await client.query("SELECT COUNT(*)::INT AS count FROM api_keys WHERE user_id=$1 AND active=TRUE", [String(userId)]);
-      if (count.rows[0].count >= 5) throw new Error("每个账户最多保留 5 个有效密钥");
+      if (count.rows[0].count >= 5) throw new Error("Each account can have up to 5 active API keys");
       const inserted = await client.query(
         `INSERT INTO api_keys (id,user_id,name,prefix,last4,key_hash)
          VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
@@ -709,7 +709,7 @@ export class PostgresStore {
        WHERE id=$1 AND user_id=$2 RETURNING *`,
       [keyId, String(userId)],
     );
-    if (!result.rowCount) throw new Error("密钥不存在");
+    if (!result.rowCount) throw new Error("API key not found");
     return mapKey(result.rows[0]);
   }
 
@@ -1000,7 +1000,7 @@ export class PostgresStore {
   async recordUsage(userId, entry) {
     return this.withTransaction(async (client) => {
       const userResult = await client.query("SELECT * FROM users WHERE telegram_id=$1 FOR UPDATE", [String(userId)]);
-      if (!userResult.rowCount) throw new Error("用户不存在");
+      if (!userResult.rowCount) throw new Error("User not found");
       const balance = number(userResult.rows[0].balance_micros);
       const charged = Math.max(0, number(entry.costMicros));
       const usageId = randomUUID();
@@ -1036,10 +1036,10 @@ export class PostgresStore {
         "SELECT balance_micros FROM users WHERE telegram_id=$1 FOR UPDATE",
         [id],
       );
-      if (!user.rowCount) throw businessError("USER_NOT_FOUND", "用户不存在");
+      if (!user.rowCount) throw businessError("USER_NOT_FOUND", "User not found");
       const balance = number(user.rows[0].balance_micros);
       if (balance < minimum) {
-        throw businessError("INSUFFICIENT_BALANCE", "余额不足，请先充值");
+        throw businessError("INSUFFICIENT_BALANCE", "Insufficient balance. Please add credits first");
       }
       const usageId = randomUUID();
       await client.query(
@@ -1075,14 +1075,14 @@ export class PostgresStore {
         "SELECT * FROM usage_records WHERE id=$1 FOR UPDATE",
         [reservationId],
       );
-      if (!usageResult.rowCount) throw businessError("USAGE_RESERVATION_NOT_FOUND", "计费预留不存在");
+      if (!usageResult.rowCount) throw businessError("USAGE_RESERVATION_NOT_FOUND", "Billing reservation not found");
       const current = usageResult.rows[0];
       if (current.billing_status === "succeeded" || current.billing_status === "failed") {
         const user = await client.query("SELECT balance_micros FROM users WHERE telegram_id=$1", [current.user_id]);
         return { usage: mapUsage(current), balanceMicros: number(user.rows[0]?.balance_micros) };
       }
       if (current.billing_status !== "reserved") {
-        throw businessError("USAGE_RESERVATION_CLOSED", "计费预留已经关闭");
+        throw businessError("USAGE_RESERVATION_CLOSED", "The billing reservation is already closed");
       }
       const user = await client.query(
         "SELECT balance_micros FROM users WHERE telegram_id=$1 FOR UPDATE",
@@ -1167,7 +1167,7 @@ export class PostgresStore {
   async adjustBalance(userId, amountMicros, { type = "admin_adjustment", note = "", actorId = null } = {}) {
     return this.withTransaction(async (client) => {
       const user = await client.query("SELECT balance_micros FROM users WHERE telegram_id=$1 FOR UPDATE", [String(userId)]);
-      if (!user.rowCount) throw new Error("用户不存在");
+      if (!user.rowCount) throw new Error("User not found");
       const oldBalance = number(user.rows[0].balance_micros);
       const applied = number(amountMicros);
       const nextBalance = oldBalance + applied;
@@ -1189,12 +1189,12 @@ export class PostgresStore {
       const existing = await client.query("SELECT * FROM payments WHERE telegram_charge_id=$1", [chargeId]);
       if (existing.rowCount) {
         if (String(existing.rows[0].user_id) !== String(userId)) {
-          throw businessError("PAYMENT_CHARGE_REUSED", "该支付交易已绑定其他用户");
+          throw businessError("PAYMENT_CHARGE_REUSED", "This payment transaction belongs to another user");
         }
         return { duplicate: true, user: await this.publicUser(client, userId), payment: mapPayment(existing.rows[0]) };
       }
       const user = await client.query("SELECT telegram_id FROM users WHERE telegram_id=$1 FOR UPDATE", [String(userId)]);
-      if (!user.rowCount) throw new Error("用户不存在");
+      if (!user.rowCount) throw new Error("User not found");
       const paymentId = randomUUID();
       const inserted = await client.query(
         `INSERT INTO payments (
@@ -1210,7 +1210,7 @@ export class PostgresStore {
       if (!inserted.rowCount) {
         const winner = await client.query("SELECT * FROM payments WHERE telegram_charge_id=$1", [chargeId]);
         if (String(winner.rows[0]?.user_id) !== String(userId)) {
-          throw businessError("PAYMENT_CHARGE_REUSED", "该支付交易已绑定其他用户");
+          throw businessError("PAYMENT_CHARGE_REUSED", "This payment transaction belongs to another user");
         }
         return { duplicate: true, user: await this.publicUser(client, userId), payment: mapPayment(winner.rows[0]) };
       }
@@ -1230,7 +1230,7 @@ export class PostgresStore {
         "SELECT * FROM payments WHERE id=$1 FOR UPDATE",
         [paymentId],
       );
-      if (!paymentResult.rowCount) throw businessError("PAYMENT_NOT_FOUND", "支付记录不存在");
+      if (!paymentResult.rowCount) throw businessError("PAYMENT_NOT_FOUND", "Payment record not found");
       const payment = paymentResult.rows[0];
       const existing = await client.query(
         "SELECT * FROM payment_refunds WHERE payment_id=$1 FOR UPDATE",
@@ -1253,7 +1253,7 @@ export class PostgresStore {
         return { shouldCallTelegram: true, refund: mapRefund(retried.rows[0]), payment: mapPayment({ ...payment, status: "refund_pending" }) };
       }
       if (payment.status === "refunded") {
-        throw businessError("REFUND_STATE_INCONSISTENT", "支付已退款但缺少退款记录");
+        throw businessError("REFUND_STATE_INCONSISTENT", "The payment is refunded but its refund record is missing");
       }
       const refund = await client.query(
         `INSERT INTO payment_refunds (
@@ -1278,7 +1278,7 @@ export class PostgresStore {
         "SELECT payment_id FROM payment_refunds WHERE id=$1",
         [refundId],
       );
-      if (!refundPointer.rowCount) throw businessError("REFUND_NOT_FOUND", "退款记录不存在");
+      if (!refundPointer.rowCount) throw businessError("REFUND_NOT_FOUND", "Refund record not found");
       const payment = await client.query(
         "SELECT * FROM payments WHERE id=$1 FOR UPDATE",
         [refundPointer.rows[0].payment_id],
@@ -1296,12 +1296,12 @@ export class PostgresStore {
           user: await this.publicUser(client, refund.user_id),
         };
       }
-      if (refund.status !== "pending") throw businessError("REFUND_NOT_PENDING", "退款当前不可完成");
+      if (refund.status !== "pending") throw businessError("REFUND_NOT_PENDING", "This refund cannot be completed in its current state");
       const user = await client.query(
         "SELECT balance_micros FROM users WHERE telegram_id=$1 FOR UPDATE",
         [refund.user_id],
       );
-      if (!user.rowCount) throw businessError("USER_NOT_FOUND", "用户不存在");
+      if (!user.rowCount) throw businessError("USER_NOT_FOUND", "User not found");
       await client.query(
         "UPDATE users SET balance_micros=balance_micros-$2 WHERE telegram_id=$1",
         [refund.user_id, refund.credits_micros],
@@ -1318,7 +1318,7 @@ export class PostgresStore {
       await client.query(
         `INSERT INTO balance_ledger (id,user_id,type,amount_micros,note,payment_id,refund_id)
          VALUES ($1,$2,'telegram_stars_refund',$3,$4,$5,$6)`,
-        [randomUUID(), refund.user_id, -number(refund.credits_micros), "Telegram Stars 退款扣回额度", refund.payment_id, refund.id],
+        [randomUUID(), refund.user_id, -number(refund.credits_micros), "Telegram Stars refund reversal", refund.payment_id, refund.id],
       );
       return {
         duplicate: false,
@@ -1335,7 +1335,7 @@ export class PostgresStore {
         "SELECT payment_id FROM payment_refunds WHERE id=$1",
         [refundId],
       );
-      if (!refundPointer.rowCount) throw businessError("REFUND_NOT_FOUND", "退款记录不存在");
+      if (!refundPointer.rowCount) throw businessError("REFUND_NOT_FOUND", "Refund record not found");
       await client.query(
         "SELECT id FROM payments WHERE id=$1 FOR UPDATE",
         [refundPointer.rows[0].payment_id],
@@ -1345,7 +1345,7 @@ export class PostgresStore {
         [refundId],
       );
       if (refund.rows[0].status === "completed") return mapRefund(refund.rows[0]);
-      const message = String(error?.message || error || "Telegram 退款失败").slice(0, 240);
+      const message = String(error?.message || error || "Telegram refund failed").slice(0, 240);
       const failed = await client.query(
         `UPDATE payment_refunds SET status='failed',failure_message=$2,updated_at=NOW()
          WHERE id=$1 RETURNING *`,
@@ -1460,7 +1460,7 @@ export class PostgresStore {
     ]);
     return this.withTransaction(async (client) => {
       const currentResult = await client.query("SELECT * FROM products WHERE id=$1 FOR UPDATE", [productId]);
-      if (!currentResult.rowCount) throw new Error("产品不存在");
+      if (!currentResult.rowCount) throw new Error("Model not found");
       const entries = Object.entries(patch).filter(([key]) => allowed.has(key));
       if (!entries.length) return mapProduct(currentResult.rows[0]);
       const jsonFields = new Set([
@@ -1567,7 +1567,7 @@ export class PostgresStore {
           (SELECT COUNT(*) FROM balance_ledger) AS ledger`,
       );
       if (Object.values(counts.rows[0]).some((value) => number(value) > 0)) {
-        throw new Error("目标数据库已有业务数据，已拒绝重复导入");
+        throw new Error("The target database already contains business data; duplicate import was rejected");
       }
 
       for (const product of state.products || []) {
@@ -1628,7 +1628,7 @@ export class PostgresStore {
               selected_product_id,created_at,last_seen_at,locale
             ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
            [
-            String(user.id), user.username || "", user.firstName || "用户", user.lastName || "",
+            String(user.id), user.username || "", user.firstName || "User", user.lastName || "",
             user.role === "admin" ? "admin" : "user", number(user.balanceMicros),
              user.selectedProductId || "deepseek-v4-flash", user.createdAt || new Date(),
              user.lastSeenAt || user.createdAt || new Date(),

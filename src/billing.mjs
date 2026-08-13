@@ -122,11 +122,11 @@ export class BillingService {
   }) {
     return this.run(userId, async () => {
       const user = await this.store.getRawUser(userId);
-      if (!user) throw new BillingError("USER_NOT_FOUND", "用户不存在");
+      if (!user) throw new BillingError("USER_NOT_FOUND", "User not found");
       const product = await this.store.getProduct(productId || user.selectedProductId);
-      if (!product?.enabled) throw new BillingError("PRODUCT_DISABLED", "产品当前不可用");
+      if (!product?.enabled) throw new BillingError("PRODUCT_DISABLED", "This model is currently unavailable");
       if (!this.gateway.isConfigured(product.provider, product)) {
-        throw new BillingError("PROVIDER_UNAVAILABLE", `${product.shortName} 尚未配置完成`);
+        throw new BillingError("PROVIDER_UNAVAILABLE", `${product.shortName} is not fully configured`);
       }
 
       const startedAt = Date.now();
@@ -154,12 +154,12 @@ export class BillingService {
           });
         } catch (error) {
           if (error?.code === "INSUFFICIENT_BALANCE") {
-            throw new BillingError("INSUFFICIENT_BALANCE", "余额不足，请先充值");
+            throw new BillingError("INSUFFICIENT_BALANCE", "Insufficient balance. Please add credits first");
           }
           throw error;
         }
       } else if (user.balanceMicros < authorizationMicros) {
-        throw new BillingError("INSUFFICIENT_BALANCE", "余额不足，请先充值");
+        throw new BillingError("INSUFFICIENT_BALANCE", "Insufficient balance. Please add credits first");
       }
 
       let result;
@@ -243,7 +243,7 @@ export class BillingService {
         if (reservation) {
           throw new BillingError(
             "BILLING_FINALIZATION_PENDING",
-            "上游调用成功，但计费结算暂未完成，请联系管理员核对预留记录",
+            "The upstream request succeeded, but billing has not been finalized. Please contact support",
           );
         }
         throw error;

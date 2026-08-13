@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { BillingError, BillingService } from "./src/billing.mjs";
 import { loadConfig } from "./src/config.mjs";
 import { getProviderTarget, ProviderGateway } from "./src/providers.mjs";
-import { formatCny, isTextProduct, TOPUP_PACKS } from "./src/products.mjs";
+import { formatCredits, isTextProduct, TOPUP_PACKS } from "./src/products.mjs";
 import { createStore } from "./src/store.mjs";
 import { parsePaymentPayload, TelegramClient } from "./src/telegram-client.mjs";
 
@@ -23,16 +23,16 @@ const BOT_TEXT = {
     languageButton: "Language",
     helpButton: "Help",
     channelButton: "Official channel",
-    welcome: ({ sourceLine, product, balance }) => `${sourceLine}Welcome to Tele API Relay.\n\nCurrent model: ${product}\nBalance: ¥${balance}\n\nSend a message to use the AI agent, or use the buttons below to choose a model, manage API keys and billing.`,
+    welcome: ({ sourceLine, product, balance }) => `${sourceLine}Welcome to Tele API Relay.\n\nCurrent model: ${product}\nBalance: ${balance} credits\n\nSend a message to use the AI agent, or use the buttons below to choose a model, manage API keys and billing.`,
     channelSource: "You came from the official channel.\n",
     topupIntro: "Choose a top-up pack. Telegram Stars handles payment and your balance updates automatically.",
     textOnly: "Text messages are supported here. Video models are available through your relay API key only.",
     modelsIntro: "Open the model catalog to search and choose a chat model. Video models are API-only.",
     consoleIntro: "Open the Tele API console:",
     consoleMissing: "The public console URL is not configured.",
-    balance: ({ balance, calls, tokens, spend }) => `Balance: ¥${balance}\nCalls this month: ${calls}\nTokens this month: ${tokens}\nSpend this month: ¥${spend}`,
+    balance: ({ balance, calls, tokens, spend }) => `Balance: ${balance} credits\nCalls this month: ${calls}\nTokens this month: ${tokens}\nSpend this month: ${spend} credits`,
     cleared: "Conversation context cleared. Your next message starts a new conversation.",
-    status: ({ models, balance }) => `Service is online\nAvailable chat models: ${models}\nBalance: ¥${balance}`,
+    status: ({ models, balance }) => `Service is online\nAvailable chat models: ${models}\nBalance: ${balance} credits`,
     help: "Send a message to chat with the selected model. Use the Mini App to choose models, create relay API keys and manage billing. Video generation is intentionally available only through the relay API, not inside the Bot.",
     unavailable: "The model is temporarily unavailable. Please try again later.",
     insufficient: "Insufficient balance. Please top up to continue.",
@@ -41,7 +41,7 @@ const BOT_TEXT = {
     paymentInvalid: "Payment validation failed. Please create a new order.",
     paymentNoticeInvalid: "A payment notification arrived but could not be validated. Please contact support.",
     paymentDuplicate: "This payment has already been credited.",
-    paymentSuccess: ({ credit, balance }) => `Top-up successful: ¥${credit} credited.\nCurrent balance: ¥${balance}`,
+    paymentSuccess: ({ credit, balance }) => `Top-up successful: ${credit} credits added.\nCurrent balance: ${balance} credits`,
     productUnavailable: "This model is currently unavailable.",
     productSelected: ({ product }) => `Switched to ${product}. You can send a message now.`,
     actionFailed: "Unable to complete this action. Please try again.",
@@ -49,28 +49,28 @@ const BOT_TEXT = {
   "zh-CN": {
     chooseModel: "选择模型", console: "打开控制台", apiKeys: "API 密钥", balanceButton: "余额与用量",
     topupButton: "充值", clearButton: "新对话", languageButton: "语言", helpButton: "帮助", channelButton: "官方频道",
-    welcome: ({ sourceLine, product, balance }) => `${sourceLine}欢迎使用 Tele API 中转站。\n\n当前模型：${product}\n余额：¥${balance}\n\n直接发送消息即可使用 AI Agent，也可以在下方选择模型、管理 API 密钥与余额。`,
+    welcome: ({ sourceLine, product, balance }) => `${sourceLine}欢迎使用 Tele API 中转站。\n\n当前模型：${product}\n余额：${balance} 积分\n\n直接发送消息即可使用 AI Agent，也可以在下方选择模型、管理 API 密钥与余额。`,
     channelSource: "你已从官方频道进入。\n", topupIntro: "请选择充值套餐，支付由 Telegram Stars 完成。",
     textOnly: "Bot 内支持文字消息；视频模型仅能通过你的中转 API Key 调用。",
     modelsIntro: "打开模型目录进行搜索和选择；视频模型仅限 API。", consoleIntro: "打开 Tele API 控制台：", consoleMissing: "控制台公网地址尚未配置。",
-    balance: ({ balance, calls, tokens, spend }) => `余额：¥${balance}\n本月调用：${calls} 次\n本月 Token：${tokens}\n本月消费：¥${spend}`,
-    cleared: "对话上下文已清除，下一条消息将开始新对话。", status: ({ models, balance }) => `服务正常\n可用聊天模型：${models}\n余额：¥${balance}`,
+    balance: ({ balance, calls, tokens, spend }) => `余额：${balance} 积分\n本月调用：${calls} 次\n本月 Token：${tokens}\n本月消费：${spend} 积分`,
+    cleared: "对话上下文已清除，下一条消息将开始新对话。", status: ({ models, balance }) => `服务正常\n可用聊天模型：${models}\n余额：${balance} 积分`,
     help: "发送文字即可与所选模型对话。Mini App 可选择模型、创建中转 API Key 和管理计费；视频生成只开放给中转 API。",
     unavailable: ({ message }) => `模型暂时不可用：${message}`, insufficient: "余额不足，请先充值。", lowBalance: "余额较低 · 充值",
     paymentButton: "使用 Telegram Stars 支付", paymentInvalid: "充值订单校验失败，请重新选择套餐。", paymentNoticeInvalid: "支付通知校验失败，请联系管理员。",
-    paymentDuplicate: "这笔充值已经入账。", paymentSuccess: ({ credit, balance }) => `充值成功：¥${credit} 已到账。\n当前余额：¥${balance}`,
+    paymentDuplicate: "这笔充值已经入账。", paymentSuccess: ({ credit, balance }) => `充值成功：${credit} 积分已到账。\n当前余额：${balance} 积分`,
   },
   ja: {
     chooseModel: "モデルを選択", console: "コンソール", apiKeys: "API キー", balanceButton: "残高と使用量", topupButton: "チャージ", clearButton: "新しい会話", languageButton: "言語", helpButton: "ヘルプ", channelButton: "公式チャンネル",
-    welcome: ({ sourceLine, product, balance }) => `${sourceLine}Tele API Relay へようこそ。\n\n現在のモデル：${product}\n残高：¥${balance}\n\nメッセージを送るか、下のボタンからモデルと API キーを管理できます。`,
+    welcome: ({ sourceLine, product, balance }) => `${sourceLine}Tele API Relay へようこそ。\n\n現在のモデル：${product}\n残高：${balance} クレジット\n\nメッセージを送るか、下のボタンからモデルと API キーを管理できます。`,
     channelSource: "公式チャンネルからアクセスしました。\n", topupIntro: "チャージプランを選択してください。", textOnly: "Bot はテキスト対応です。動画モデルは中継 API キー専用です。", modelsIntro: "モデル一覧を開いて選択してください。動画モデルは API 専用です。", consoleIntro: "Tele API コンソールを開く：", consoleMissing: "公開コンソール URL が未設定です。",
-    balance: ({ balance, calls, tokens, spend }) => `残高：¥${balance}\n今月の呼び出し：${calls}\n今月のトークン：${tokens}\n今月の利用額：¥${spend}`, cleared: "会話履歴を消去しました。", status: ({ models, balance }) => `サービス稼働中\n利用可能モデル：${models}\n残高：¥${balance}`, help: "メッセージで AI と会話できます。モデル・API キー・支払いは Mini App で管理します。動画生成は中継 API 専用です。", unavailable: ({ message }) => `モデルを利用できません：${message}`, insufficient: "残高が不足しています。", lowBalance: "残高不足 · チャージ", paymentButton: "Telegram Stars で支払う", paymentInvalid: "支払い情報を確認できません。", paymentNoticeInvalid: "支払い通知を確認できません。", paymentDuplicate: "この支払いは入金済みです。", paymentSuccess: ({ credit, balance }) => `¥${credit} を入金しました。\n残高：¥${balance}`,
+    balance: ({ balance, calls, tokens, spend }) => `残高：${balance} クレジット\n今月の呼び出し：${calls}\n今月のトークン：${tokens}\n今月の利用額：${spend} クレジット`, cleared: "会話履歴を消去しました。", status: ({ models, balance }) => `サービス稼働中\n利用可能モデル：${models}\n残高：${balance} クレジット`, help: "メッセージで AI と会話できます。モデル・API キー・支払いは Mini App で管理します。動画生成は中継 API 専用です。", unavailable: ({ message }) => `モデルを利用できません：${message}`, insufficient: "残高が不足しています。", lowBalance: "残高不足 · チャージ", paymentButton: "Telegram Stars で支払う", paymentInvalid: "支払い情報を確認できません。", paymentNoticeInvalid: "支払い通知を確認できません。", paymentDuplicate: "この支払いは入金済みです。", paymentSuccess: ({ credit, balance }) => `${credit} クレジットを入金しました。\n残高：${balance} クレジット`,
   },
   ru: {
     chooseModel: "Выбрать модель", console: "Открыть консоль", apiKeys: "API-ключи", balanceButton: "Баланс и расход", topupButton: "Пополнить", clearButton: "Новый диалог", languageButton: "Язык", helpButton: "Помощь", channelButton: "Официальный канал",
-    welcome: ({ sourceLine, product, balance }) => `${sourceLine}Добро пожаловать в Tele API Relay.\n\nТекущая модель: ${product}\nБаланс: ¥${balance}\n\nОтправьте сообщение или используйте кнопки для выбора модели и управления API-ключами.`,
+    welcome: ({ sourceLine, product, balance }) => `${sourceLine}Добро пожаловать в Tele API Relay.\n\nТекущая модель: ${product}\nБаланс: ${balance} кредитов\n\nОтправьте сообщение или используйте кнопки для выбора модели и управления API-ключами.`,
     channelSource: "Вы пришли из официального канала.\n", topupIntro: "Выберите пакет пополнения.", textOnly: "Bot поддерживает текст. Видеомодели доступны только через relay API-ключ.", modelsIntro: "Откройте каталог для выбора модели. Видеомодели доступны только через API.", consoleIntro: "Открыть консоль Tele API:", consoleMissing: "Публичный URL консоли не настроен.",
-    balance: ({ balance, calls, tokens, spend }) => `Баланс: ¥${balance}\nВызовы за месяц: ${calls}\nТокены за месяц: ${tokens}\nРасход за месяц: ¥${spend}`, cleared: "Контекст диалога очищен.", status: ({ models, balance }) => `Сервис работает\nДоступные модели: ${models}\nБаланс: ¥${balance}`, help: "Отправьте сообщение для диалога. Модели, API-ключи и оплату можно управлять в Mini App. Генерация видео доступна только через relay API.", unavailable: ({ message }) => `Модель временно недоступна: ${message}`, insufficient: "Недостаточно средств.", lowBalance: "Мало средств · Пополнить", paymentButton: "Оплатить Telegram Stars", paymentInvalid: "Не удалось проверить платёж.", paymentNoticeInvalid: "Не удалось проверить уведомление об оплате.", paymentDuplicate: "Этот платёж уже зачислен.", paymentSuccess: ({ credit, balance }) => `Зачислено ¥${credit}.\nБаланс: ¥${balance}`,
+    balance: ({ balance, calls, tokens, spend }) => `Баланс: ${balance} кредитов\nВызовы за месяц: ${calls}\nТокены за месяц: ${tokens}\nРасход за месяц: ${spend} кредитов`, cleared: "Контекст диалога очищен.", status: ({ models, balance }) => `Сервис работает\nДоступные модели: ${models}\nБаланс: ${balance} кредитов`, help: "Отправьте сообщение для диалога. Модели, API-ключи и оплату можно управлять в Mini App. Генерация видео доступна только через relay API.", unavailable: ({ message }) => `Модель временно недоступна: ${message}`, insufficient: "Недостаточно средств.", lowBalance: "Мало средств · Пополнить", paymentButton: "Оплатить Telegram Stars", paymentInvalid: "Не удалось проверить платёж.", paymentNoticeInvalid: "Не удалось проверить уведомление об оплате.", paymentDuplicate: "Этот платёж уже зачислен.", paymentSuccess: ({ credit, balance }) => `Зачислено ${credit} кредитов.\nБаланс: ${balance} кредитов`,
   },
 };
 
@@ -349,7 +349,7 @@ export class BotService {
       t(user, "welcome", {
         sourceLine,
         product: product?.name || "DeepSeek V4 Flash",
-        balance: formatCny(user.balanceMicros),
+        balance: formatCredits(user.balanceMicros),
       }),
       { replyTo: message.message_id, replyMarkup: await this.mainKeyboard(user) },
     );
@@ -360,7 +360,7 @@ export class BotService {
       replyMarkup: {
         inline_keyboard: TOPUP_PACKS.map((pack) => [
           {
-            text: `${packLabel(pack)} · ${pack.stars} Stars → ¥${formatCny(pack.creditsMicros)}`,
+            text: `${packLabel(pack)} · ${pack.stars} Stars → ${formatCredits(pack.creditsMicros)} credits`,
             callback_data: `pack:${pack.id}`,
           },
         ]),
@@ -405,10 +405,10 @@ export class BotService {
       await this.sendText(
         message.chat.id,
         t(dashboard.user, "balance", {
-          balance: formatCny(dashboard.user.balanceMicros),
+          balance: formatCredits(dashboard.user.balanceMicros),
           calls: dashboard.metrics.calls,
           tokens: dashboard.metrics.inputTokens + dashboard.metrics.outputTokens,
-          spend: formatCny(dashboard.metrics.spendMicros),
+          spend: formatCredits(dashboard.metrics.spendMicros),
         }),
         { replyMarkup: await this.mainKeyboard(dashboard.user) },
       );
@@ -447,7 +447,7 @@ export class BotService {
         message.chat.id,
         t(user, "status", {
           models: products.map((item) => item.name).join(", ") || "—",
-          balance: formatCny(user.balanceMicros),
+          balance: formatCredits(user.balanceMicros),
         }),
         { replyMarkup: await this.mainKeyboard(user) },
       );
@@ -519,10 +519,10 @@ export class BotService {
         await this.telegram.call("answerCallbackQuery", { callback_query_id: query.id });
         const dashboard = await this.store.getDashboard(user.id);
         await this.sendText(query.message.chat.id, t(dashboard.user, "balance", {
-          balance: formatCny(dashboard.user.balanceMicros),
+          balance: formatCredits(dashboard.user.balanceMicros),
           calls: dashboard.metrics.calls,
           tokens: dashboard.metrics.inputTokens + dashboard.metrics.outputTokens,
-          spend: formatCny(dashboard.metrics.spendMicros),
+          spend: formatCredits(dashboard.metrics.spendMicros),
         }), { replyMarkup: await this.mainKeyboard(dashboard.user) });
         return;
       }
@@ -561,7 +561,7 @@ export class BotService {
         await this.telegram.call("answerCallbackQuery", { callback_query_id: query.id });
         await this.sendText(
           query.message.chat.id,
-          `${packLabel(invoice.pack)} · ${invoice.pack.stars} Stars → ¥${formatCny(invoice.pack.creditsMicros)}`,
+          `${packLabel(invoice.pack)} · ${invoice.pack.stars} Stars → ${formatCredits(invoice.pack.creditsMicros)} credits`,
           { replyMarkup: { inline_keyboard: [[{ text: t(user, "paymentButton"), url: invoice.link }]] } },
         );
       }
@@ -616,8 +616,8 @@ export class BotService {
       result.duplicate
         ? t(user, "paymentDuplicate")
         : t(user, "paymentSuccess", {
-            credit: formatCny(pack.creditsMicros),
-            balance: formatCny(result.user.balanceMicros),
+            credit: formatCredits(pack.creditsMicros),
+            balance: formatCredits(result.user.balanceMicros),
           }),
       { replyTo: message.message_id, replyMarkup: await this.mainKeyboard(result.user) },
     );

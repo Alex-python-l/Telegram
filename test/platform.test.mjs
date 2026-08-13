@@ -34,7 +34,7 @@ test("Telegram Mini App 签名可验证且篡改会失败", () => {
   assert.equal(result.user.id, 42);
   assert.throws(
     () => verifyTelegramInitData(initData.replace("Owner", "Attacker"), token),
-    /签名无效/,
+    /Invalid Telegram authentication signature/,
   );
 });
 
@@ -56,7 +56,7 @@ test("Store 支持用户、API Key、计费和支付幂等", async (context) => 
     messages: [{ role: "user", content: "测试" }],
     source: "test",
   });
-  assert.match(completion.text, /模拟回答/);
+  assert.match(completion.text, /Preview response/);
   assert.ok(completion.usage.costMicros > 0);
 
   const pack = TOPUP_PACKS[0];
@@ -197,7 +197,7 @@ test("Claude 与 OpenAI 双协议适配器使用正确接口并脱敏上游错�
         product: { provider: "openai", model: "force-auth-error" },
         messages,
       }),
-    (error) => error.status === 401 && /已脱敏/.test(error.message) && !/test-openai-secret/.test(error.message),
+    (error) => error.status === 401 && /\[redacted\]/.test(error.message) && !/test-openai-secret/.test(error.message),
   );
 });
 
@@ -269,8 +269,11 @@ test("Mini App、管理员和兼容网关端到端通过", async (context) => {
   assert.equal(completionResponse.status, 200);
   const completion = await completionResponse.json();
   assert.equal(completion.object, "chat.completion");
-  assert.match(completion.choices[0].message.content, /模拟回答/);
+  assert.match(completion.choices[0].message.content, /Preview response/);
   assert.ok(completion.billing.cost_micros_cny > 0);
+  assert.equal(completion.billing.unit, "credits");
+  assert.equal(completion.billing.cost_micros, completion.billing.cost_micros_cny);
+  assert.equal(completion.billing.balance_micros, completion.billing.balance_micros_cny);
 
   const adminResponse = await fetch(base + "/api/admin/overview", { headers });
   assert.equal(adminResponse.status, 200);
@@ -345,7 +348,7 @@ test("频道未授权时返回可诊断状态并阻止自动发布", async (cont
     async call(method) {
       if (method === "getMe") return { id: 9001, username: "tele_api_relay_bot" };
       if (method === "getChatMember" || method === "sendMessage") {
-        throw new Error("Telegram " + method + " 失败：Bad Request: chat not found");
+        throw new Error("Telegram " + method + " failed: Bad Request: chat not found");
       }
       throw new Error("Unexpected Telegram method: " + method);
     },
@@ -374,7 +377,7 @@ test("频道未授权时返回可诊断状态并阻止自动发布", async (cont
   assert.equal(postResponse.status, 409);
   const body = await postResponse.json();
   assert.equal(body.code, "CHANNEL_BOT_NOT_ADMIN");
-  assert.match(body.error, /频道管理员/);
+  assert.match(body.error, /channel administrator/);
 });
 
 test("Webhook 仅接受正确 Secret Token 并把更新交给 Bot", async (context) => {

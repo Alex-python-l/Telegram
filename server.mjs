@@ -44,7 +44,7 @@ async function readBody(request, maxBytes = 256_000) {
   let total = 0;
   for await (const chunk of request) {
     total += chunk.length;
-    if (total > maxBytes) throw Object.assign(new Error("请求内容过大"), { status: 413 });
+    if (total > maxBytes) throw Object.assign(new Error("Request body is too large"), { status: 413 });
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
@@ -56,7 +56,7 @@ async function readJson(request, maxBytes = 256_000) {
   try {
     return JSON.parse(raw.toString("utf8"));
   } catch {
-    throw Object.assign(new Error("JSON 格式无效"), { status: 400 });
+    throw Object.assign(new Error("Invalid JSON body"), { status: 400 });
   }
 }
 
@@ -148,13 +148,13 @@ export async function createPlatformServer(options = {}) {
 
   async function requireAdmin(request) {
     const user = await authenticateMiniApp(request);
-    if (user.role !== "admin") throw Object.assign(new Error("需要管理员权限"), { status: 403 });
+    if (user.role !== "admin") throw Object.assign(new Error("Administrator access is required"), { status: 403 });
     return user;
   }
 
   async function syncOfoxCatalog() {
     if (!ofoxClient || typeof store.upsertCatalogModels !== "function") {
-      throw Object.assign(new Error("oFox 模型目录尚未配置"), {
+      throw Object.assign(new Error("The oFox model catalog is not configured"), {
         status: 503,
         code: "OFOX_UNAVAILABLE",
       });
@@ -248,11 +248,11 @@ export async function createPlatformServer(options = {}) {
           config.telegramWebhookSecret,
         )
       ) {
-        json(response, 403, { error: "Webhook secret 无效" });
+        json(response, 403, { error: "Invalid webhook secret" });
         return true;
       }
       if (!bot?.receiveUpdate) {
-        json(response, 503, { error: "Bot 尚未就绪" });
+        json(response, 503, { error: "The Bot is not ready" });
         return true;
       }
       const update = await readJson(request, 1_000_000);
@@ -301,7 +301,7 @@ export async function createPlatformServer(options = {}) {
     if (request.method === "GET" && url.pathname === "/api/health") {
       json(response, 200, {
         ok: true,
-        service: "Tele API 中转站",
+        service: "Tele API Relay",
         configuration: getConfigurationStatus(config),
         products: (await safeProducts(store, config, gateway)).map(({ id, name, available }) => ({
           id,
@@ -332,7 +332,7 @@ export async function createPlatformServer(options = {}) {
       const body = await readJson(request);
       const product = (await safeProducts(store, config, gateway)).find((item) => item.id === body.productId);
       if (!product?.available || !isTextProduct(product)) {
-        throw Object.assign(new Error("产品当前不可用于 Bot 对话"), { status: 400 });
+        throw Object.assign(new Error("This product cannot be used for Bot conversations"), { status: 400 });
       }
       await store.selectProduct(user.id, product.id);
       json(response, 200, await store.getDashboard(user.id));
@@ -344,10 +344,10 @@ export async function createPlatformServer(options = {}) {
       const body = await readJson(request);
       const locale = String(body.locale || "");
       if (!["en", "zh-CN", "ja", "ru"].includes(locale)) {
-        throw Object.assign(new Error("不支持的语言"), { status: 400, code: "INVALID_LOCALE" });
+        throw Object.assign(new Error("Unsupported language"), { status: 400, code: "INVALID_LOCALE" });
       }
       if (typeof store.setUserLocale !== "function") {
-        throw Object.assign(new Error("语言偏好存储尚未就绪"), { status: 503 });
+        throw Object.assign(new Error("Language preferences are temporarily unavailable"), { status: 503 });
       }
       await store.setUserLocale(user.id, locale);
       json(response, 200, await store.getDashboard(user.id));
@@ -410,14 +410,14 @@ export async function createPlatformServer(options = {}) {
     if (adminUserMatch && request.method === "POST") {
       const admin = await requireAdmin(request);
       const body = await readJson(request);
-      const amountCny = Number(body.amountCny);
-      if (!Number.isFinite(amountCny) || Math.abs(amountCny) > 10_000) {
-        throw Object.assign(new Error("调账金额无效"), { status: 400 });
+      const amountCredits = Number(body.amountCredits ?? body.amountCny);
+      if (!Number.isFinite(amountCredits) || Math.abs(amountCredits) > 10_000) {
+        throw Object.assign(new Error("Invalid credit adjustment amount"), { status: 400 });
       }
       const updated = await store.adjustBalance(
         decodeURIComponent(adminUserMatch[1]),
-        Math.round(amountCny * 1_000_000),
-        { note: `管理员 ${admin.id}：${body.note || "手工调账"}`, actorId: admin.id },
+        Math.round(amountCredits * 1_000_000),
+        { note: `Admin ${admin.id}: ${body.note || "manual credit adjustment"}`, actorId: admin.id },
       );
       json(response, 200, updated);
       return true;
@@ -462,21 +462,21 @@ export async function createPlatformServer(options = {}) {
       const provider = providerTestMatch[1];
       const product = (await store.listProducts()).find((item) => item.provider === provider);
       if (!product || !providerConfigured(config, provider, product, gateway)) {
-        throw Object.assign(new Error("该供应商尚未配置 API Key"), { status: 400 });
+        throw Object.assign(new Error("This provider does not have an API key configured"), { status: 400 });
       }
       const startedAt = Date.now();
       const diagnostics = (await getProviderDiagnostics()).find((item) => item.provider === provider);
       try {
         const result = await gateway.complete({
           product,
-          messages: [{ role: "user", content: "仅回复：OK" }],
+          messages: [{ role: "user", content: "Reply with only: OK" }],
           userId: config.ownerTelegramId,
           maxOutputTokens: 16,
         });
         const check = await store.recordProviderCheck(provider, {
           success: true,
           model: result.model || product.model,
-          message: "真实请求通过",
+          message: "Live request succeeded",
           target: diagnostics.target,
           latencyMs: Date.now() - startedAt,
         });
@@ -485,11 +485,11 @@ export async function createPlatformServer(options = {}) {
         await store.recordProviderCheck(provider, {
           success: false,
           model: product.model,
-          message: error?.message || "上游测试失败",
+          message: error?.message || "Upstream test failed",
           target: diagnostics.target,
           latencyMs: Date.now() - startedAt,
         });
-        throw Object.assign(new Error(error?.message || "上游测试失败"), {
+        throw Object.assign(new Error(error?.message || "Upstream test failed"), {
           status: 502,
           code: "PROVIDER_TEST_FAILED",
         });
@@ -500,11 +500,11 @@ export async function createPlatformServer(options = {}) {
     if (url.pathname === "/api/admin/channel/post" && request.method === "POST") {
       const admin = await requireAdmin(request);
       if (!config.channelChatId) {
-        throw Object.assign(new Error("尚未配置频道 Chat ID"), { status: 400 });
+        throw Object.assign(new Error("The channel chat ID is not configured"), { status: 400 });
       }
       const body = await readJson(request);
       const text = String(body.text || "").trim().slice(0, 3500);
-      if (!text) throw Object.assign(new Error("宣传文案不能为空"), { status: 400 });
+      if (!text) throw Object.assign(new Error("The channel post cannot be empty"), { status: 400 });
       let result;
       try {
         result = await telegram.call("sendMessage", {
@@ -524,7 +524,7 @@ export async function createPlatformServer(options = {}) {
       } catch (error) {
         if (/chat not found|not enough rights|administrator/i.test(String(error?.message || ""))) {
           throw Object.assign(
-            new Error("Bot 尚未获得频道发帖权限，请先把 @tele_api_relay_bot 设为频道管理员"),
+            new Error("The Bot cannot post to the channel. Add @tele_api_relay_bot as a channel administrator"),
             { status: 409, code: "CHANNEL_BOT_NOT_ADMIN" },
           );
         }
@@ -539,7 +539,7 @@ export async function createPlatformServer(options = {}) {
 
     if (url.pathname === "/v1/models" && request.method === "GET") {
       const auth = await store.authenticateApiKey(getBearer(request));
-      if (!auth) throw Object.assign(new Error("API Key 无效"), { status: 401 });
+      if (!auth) throw Object.assign(new Error("Invalid API key"), { status: 401 });
       json(
         response,
         200,
@@ -559,6 +559,11 @@ export async function createPlatformServer(options = {}) {
               api_only: Boolean(product.apiOnly),
               category: product.category || "general",
               pricing: {
+                unit: "credits",
+                input_per_million: product.inputCreditsPerMillion,
+                output_per_million: product.outputCreditsPerMillion,
+                // Deprecated compatibility aliases. New clients should use
+                // the generic credit fields above.
                 input_cny_per_million: product.inputCnyPerMillion,
                 output_cny_per_million: product.outputCnyPerMillion,
                 ...(product.upstreamPricing?.output_video_per_second
@@ -577,9 +582,9 @@ export async function createPlatformServer(options = {}) {
 
     if (url.pathname === "/v1/videos/models" && request.method === "GET") {
       const auth = await store.authenticateApiKey(getBearer(request));
-      if (!auth) throw Object.assign(new Error("API Key 无效"), { status: 401 });
+      if (!auth) throw Object.assign(new Error("Invalid API key"), { status: 401 });
       if (!videoService) {
-        throw Object.assign(new Error("oFox 视频服务尚未配置"), {
+        throw Object.assign(new Error("The oFox video service is not configured"), {
           status: 503,
           code: "OFOX_UNAVAILABLE",
         });
@@ -600,9 +605,9 @@ export async function createPlatformServer(options = {}) {
 
     if (url.pathname === "/v1/videos" && request.method === "POST") {
       const auth = await store.authenticateApiKey(getBearer(request));
-      if (!auth) throw Object.assign(new Error("API Key 无效"), { status: 401 });
+      if (!auth) throw Object.assign(new Error("Invalid API key"), { status: 401 });
       if (!videoService) {
-        throw Object.assign(new Error("oFox 视频服务尚未配置"), {
+        throw Object.assign(new Error("The oFox video service is not configured"), {
           status: 503,
           code: "OFOX_UNAVAILABLE",
         });
@@ -621,9 +626,9 @@ export async function createPlatformServer(options = {}) {
     const videoMatch = url.pathname.match(/^\/v1\/videos\/([^/]+)$/);
     if (videoMatch && (request.method === "GET" || request.method === "DELETE")) {
       const auth = await store.authenticateApiKey(getBearer(request));
-      if (!auth) throw Object.assign(new Error("API Key 无效"), { status: 401 });
+      if (!auth) throw Object.assign(new Error("Invalid API key"), { status: 401 });
       if (!videoService) {
-        throw Object.assign(new Error("oFox 视频服务尚未配置"), {
+        throw Object.assign(new Error("The oFox video service is not configured"), {
           status: 503,
           code: "OFOX_UNAVAILABLE",
         });
@@ -642,16 +647,16 @@ export async function createPlatformServer(options = {}) {
       request.method === "POST"
     ) {
       const auth = await store.authenticateApiKey(getBearer(request));
-      if (!auth) throw Object.assign(new Error("API Key 无效"), { status: 401 });
+      if (!auth) throw Object.assign(new Error("Invalid API key"), { status: 401 });
       const body = await readJson(request, 1_000_000);
-      if (body.stream) throw Object.assign(new Error("当前版本暂不支持流式输出"), { status: 400 });
+      if (body.stream) throw Object.assign(new Error("Streaming is not supported yet"), { status: 400 });
       const products = await safeProducts(store, config, gateway);
       const requested = String(body.model || auth.user.selectedProductId);
       const product = products.find(
         (item) => item.id === requested || item.model === requested || item.shortName === requested,
       );
       if (!product?.available || !isTextProduct(product)) {
-        throw Object.assign(new Error("请求的模型不支持文字对话"), { status: 400 });
+        throw Object.assign(new Error("The requested model does not support text chat"), { status: 400 });
       }
       const result = await billing.complete({
         userId: auth.user.id,
@@ -678,6 +683,9 @@ export async function createPlatformServer(options = {}) {
             total_tokens: result.usage.inputTokens + result.usage.outputTokens,
           },
           billing: {
+            unit: "credits",
+            cost_micros: result.usage.costMicros,
+            balance_micros: result.balanceMicros,
             cost_micros_cny: result.usage.costMicros,
             balance_micros_cny: result.balanceMicros,
           },
@@ -725,10 +733,10 @@ export async function createPlatformServer(options = {}) {
       const status =
         error?.status ||
         businessStatus(error) ||
-        (String(error?.message || "").includes("Telegram 身份") ? 401 : 500);
+        (/Telegram (?:authentication|signature|user data)/i.test(String(error?.message || "")) ? 401 : 500);
       if (status >= 500) console.error("[server] 请求失败：", error?.message || error);
       json(response, status, {
-        error: error?.message || "服务器错误",
+        error: error?.message || "Server error",
         ...(error?.code ? { code: error.code } : {}),
         ...(error?.videoId ? { video_id: error.videoId } : {}),
         ...(error?.upstreamId ? { upstream_id: error.upstreamId } : {}),
