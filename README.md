@@ -1,5 +1,7 @@
 # Telegram API 中转站
 
+Mini App 访问链路、Telegram 身份验证、Webhook、当前服务器结构及标准发布/回滚流程，请参阅 [Mini App 访问与服务器部署操作文档](docs/MINI_APP_ACCESS_AND_DEPLOYMENT.md)。
+
 一个基于 Telegram Bot、Telegram Mini App、Node.js 和 PostgreSQL 构建的多模型 API 中转与计费平台。
 
 它把 Telegram 作为用户入口和运营控制面，以 oFox 作为多模型主网关，并为原有 DeepSeek、Claude、OpenAI 三个产品保留直连回退。平台提供用户余额、API Key、用量计费、Telegram Stars 充值、退款、后台管理、受限 Agent 和兼容接口。
