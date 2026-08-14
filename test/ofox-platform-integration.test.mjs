@@ -483,8 +483,16 @@ test("every Bot home action remains English even when the Mini App locale is Chi
   const buttons = sent[0].reply_markup.inline_keyboard.flat();
   assert.ok(buttons.some((button) => button.text.includes("Choose model") && button.web_app.url.includes("page=models")));
   assert.ok(buttons.some((button) => button.text.includes("API keys") && button.web_app.url.includes("page=keys")));
+  assert.ok(buttons.some((button) => button.text.includes("Developer docs") && button.web_app.url.includes("page=docs")));
   assert.ok(buttons.some((button) => button.text.includes("Language") && button.web_app.url.includes("page=language")));
   assert.equal(buttons.some((button) => button.callback_data?.startsWith("model:")), false);
+
+  await service.handleMessage({
+    message_id: 8,
+    text: "/docs",
+    chat: { id: 42, type: "private" },
+    from: { id: 42, first_name: "Owner" },
+  });
 
   const callback = (data, id) => service.handleCallback({
     id,
@@ -513,6 +521,7 @@ test("every Bot home action remains English even when the Mini App locale is Chi
   assert.match(botText, /Starter pack · 50 Stars/);
   assert.match(botText, /Conversation context cleared/);
   assert.match(botText, /Switched to DeepSeek V4 Flash/);
+  assert.match(botText, /Open the Tele API Relay developer documentation/);
 });
 
 test("Bot receiveUpdate propagates queued processing failures to the webhook", async () => {

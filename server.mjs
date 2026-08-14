@@ -9,7 +9,7 @@ import { buildCatalogProducts } from "./src/catalog.mjs";
 import { getConfigurationStatus, loadConfig } from "./src/config.mjs";
 import { OfoxClient } from "./src/ofox-client.mjs";
 import { getProviderTarget, ProviderGateway } from "./src/providers.mjs";
-import { isTextProduct, publicProduct, TOPUP_PACKS } from "./src/products.mjs";
+import { isTextProduct, isVideoProduct, publicProduct, TOPUP_PACKS } from "./src/products.mjs";
 import { refundTelegramPayment } from "./src/payments.mjs";
 import { createStore } from "./src/store.mjs";
 import { TelegramClient } from "./src/telegram-client.mjs";
@@ -18,7 +18,13 @@ import { VideoService } from "./src/video-service.mjs";
 import { BotService } from "./bot.mjs";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
-const publicFiles = new Set(["index.html", "styles.css", "app.js", "src/i18n.mjs"]);
+const publicFiles = new Set([
+  "index.html",
+  "styles.css",
+  "app.js",
+  "src/i18n.mjs",
+  "src/docs-content.mjs",
+]);
 const mimeTypes = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
@@ -71,6 +77,28 @@ async function safeProducts(store, config, gateway) {
     .map((product) =>
       publicProduct(product, providerConfigured(config, product.provider, product, gateway)),
     );
+}
+
+function publicDocsModel(product) {
+  const video = isVideoProduct(product) ? product.inputSchema?.videoAttributes || null : null;
+  return {
+    id: product.id,
+    name: product.name,
+    shortName: product.shortName,
+    provider: product.provider,
+    modality: product.modality || "text->text",
+    inputModalities: product.inputModalities || ["text"],
+    outputModalities: product.outputModalities || ["text"],
+    apiOnly: Boolean(product.apiOnly),
+    category: product.category || "general",
+    pricing: {
+      unit: "credits",
+      inputPerMillion: Number(product.inputCreditsPerMillion || 0),
+      outputPerMillion: Number(product.outputCreditsPerMillion || 0),
+      videoUsageBased: Boolean(product.upstreamPricing?.output_video_per_second),
+    },
+    ...(video ? { videoAttributes: video } : {}),
+  };
 }
 
 function getBearer(request) {
@@ -312,6 +340,19 @@ export async function createPlatformServer(options = {}) {
       return true;
     }
 
+    if (request.method === "GET" && url.pathname === "/api/public/docs") {
+      const products = (await safeProducts(store, config, gateway))
+        .filter((product) => product.available && (isTextProduct(product) || isVideoProduct(product)))
+        .map(publicDocsModel);
+      json(response, 200, {
+        service: "Tele API Relay",
+        apiBase: config.publicBaseUrl ? `${config.publicBaseUrl}/v1` : "/v1",
+        botUrl: "https://t.me/tele_api_relay_bot",
+        products,
+      });
+      return true;
+    }
+
     if (url.pathname === "/api/bootstrap" && request.method === "GET") {
       const user = await authenticateMiniApp(request);
       json(response, 200, {
@@ -351,6 +392,56 @@ export async function createPlatformServer(options = {}) {
       }
       await store.setUserLocale(user.id, locale);
       json(response, 200, await store.getDashboard(user.id));
+      return true;
+    }
+
+    if (url.pathname === "/api/playground/chat" && request.method === "POST") {
+      const user = await authenticateMiniApp(request);
+      const body = await readJson(request, 64_000);
+      const prompt = String(body.prompt || "").trim();
+      if (!prompt || prompt.length > 8_000) {
+        throw Object.assign(new Error("Prompt is required and must not exceed 8000 characters"), {
+          status: 400,
+          code: "INVALID_PROMPT",
+        });
+      }
+      const requestedMaxTokens = body.maxTokens === undefined ? 800 : Number(body.maxTokens);
+      if (!Number.isFinite(requestedMaxTokens) || requestedMaxTokens < 1) {
+        throw Object.assign(new Error("maxTokens must be a positive number"), {
+          status: 400,
+          code: "INVALID_MAX_TOKENS",
+        });
+      }
+      const products = await safeProducts(store, config, gateway);
+      const requested = String(body.productId || user.selectedProductId || "");
+      const product = products.find((item) => item.id === requested || item.model === requested);
+      if (!product?.available || !isTextProduct(product) || product.apiOnly) {
+        throw Object.assign(new Error("The requested model is not available in Playground"), {
+          status: 400,
+          code: "PLAYGROUND_MODEL_UNAVAILABLE",
+        });
+      }
+      const result = await billing.complete({
+        userId: user.id,
+        productId: product.id,
+        messages: [{ role: "user", content: prompt }],
+        source: "playground",
+        maxOutputTokens: Math.min(Math.floor(requestedMaxTokens), 2_000),
+      });
+      json(response, 200, {
+        id: result.usage.id,
+        model: product.id,
+        output: result.text,
+        usage: {
+          inputTokens: result.usage.inputTokens,
+          outputTokens: result.usage.outputTokens,
+        },
+        billing: {
+          unit: "credits",
+          costMicros: result.usage.costMicros,
+          balanceMicros: result.balanceMicros,
+        },
+      });
       return true;
     }
 

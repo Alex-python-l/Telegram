@@ -6,6 +6,12 @@ import {
   normalizeLanguagePreference,
   resolveLocale,
 } from "./src/i18n.mjs";
+import {
+  DOC_ENDPOINTS,
+  curlSample,
+  docsCopy,
+  quickstartSample,
+} from "./src/docs-content.mjs";
 
 const telegram = window.Telegram?.WebApp;
 const EN_MESSAGES = Object.freeze({
@@ -32,6 +38,10 @@ const EN_MESSAGES = Object.freeze({
   "调用记录": "Usage history",
   "全部用量": "All usage",
   "开发者中心": "Developer center",
+  "开发者文档": "Developer documentation",
+  "查看完整文档": "Open full documentation",
+  "文档": "Docs",
+  "公开文档": "Public docs",
   "API 密钥": "API keys",
   "新建密钥": "New key",
   "密钥只显示一次": "Keys are shown only once",
@@ -220,8 +230,10 @@ const ACTIVE_MESSAGES = activeLocale === "ja"
       : Object.freeze({});
 const state = {
   data: null,
+  docs: null,
   admin: null,
   preview: false,
+  anonymous: false,
   page: "home",
   newSecret: "",
   locale: activeLocale,
@@ -252,16 +264,18 @@ function initializeLanguageControl() {
     url.searchParams.delete("lang");
     if (isLanguageLaunchRoute(url.searchParams.get("page"))) url.searchParams.delete("page");
     window.history.replaceState(null, "", url);
-    const preferenceUrl = new URL("api/preferences", document.baseURI);
-    void fetch(preferenceUrl, {
-      method: "POST",
-      keepalive: true,
-      headers: {
-        "Content-Type": "application/json",
-        "X-Telegram-Init-Data": telegram?.initData || "",
-      },
-      body: JSON.stringify({ locale: preference }),
-    }).catch(() => undefined);
+    if (telegram?.initData && !state.preview && !state.anonymous) {
+      const preferenceUrl = new URL("api/preferences", document.baseURI);
+      void fetch(preferenceUrl, {
+        method: "POST",
+        keepalive: true,
+        headers: {
+          "Content-Type": "application/json",
+          "X-Telegram-Init-Data": telegram.initData,
+        },
+        body: JSON.stringify({ locale: preference }),
+      }).catch(() => undefined);
+    }
     window.location.reload();
   });
 }
@@ -412,7 +426,7 @@ function haptic(kind = "light") {
 }
 
 async function api(path, options = {}) {
-  if (state.preview) {
+  if (state.preview || state.anonymous) {
     throw new Error(t("浏览器预览模式不执行真实操作，请从 Telegram Bot 内打开"));
   }
   const appUrl = new URL(String(path || "").replace(/^\/+/, ""), document.baseURI);
@@ -426,6 +440,14 @@ async function api(path, options = {}) {
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) throw new Error(data?.error || t("请求失败（HTTP {status}）", { status: response.status }));
+  return data;
+}
+
+async function publicApi(path) {
+  const appUrl = new URL(String(path || "").replace(/^\/+/, ""), document.baseURI);
+  const response = await fetch(appUrl, { headers: { Accept: "application/json" } });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.error || `Request failed (HTTP ${response.status})`);
   return data;
 }
 
@@ -580,6 +602,189 @@ function previewData() {
     ],
     links: { bot: "https://t.me/tele_api_relay_bot", channel: "", gateway: "/v1" },
   };
+}
+
+function docsResponseSample(endpointId) {
+  if (["chat", "agent"].includes(endpointId)) {
+    return JSON.stringify({
+      object: "chat.completion",
+      choices: [{ message: { role: "assistant", content: "Hello from Tele API Relay." } }],
+      usage: { prompt_tokens: 12, completion_tokens: 9, total_tokens: 21 },
+      billing: { unit: "credits", cost_micros: 240, balance_micros: 9_999_760 },
+    }, null, 2);
+  }
+  if (endpointId === "models") {
+    return JSON.stringify({ object: "list", data: [{ id: "model-id", modality: "text->text" }] }, null, 2);
+  }
+  if (endpointId === "video-models") {
+    return JSON.stringify({
+      object: "list",
+      data: [{
+        id: "bytedance/seedance-2.0-mini",
+        product_id: "bytedance/seedance-2.0-mini",
+        modality: "text->video",
+        video_attributes: { duration: [5, 10], resolution: ["720p"] },
+      }],
+    }, null, 2);
+  }
+  if (endpointId === "create-video") {
+    return JSON.stringify({
+      id: "local-video-id",
+      object: "video",
+      status: "pending",
+      progress: 0,
+      billing: { unit: "credits", reserved_micros: 1_200_000, cost_micros: 0 },
+    }, null, 2);
+  }
+  if (endpointId === "get-video") {
+    return JSON.stringify({
+      id: "local-video-id",
+      object: "video",
+      status: "completed",
+      progress: 100,
+      output_url: "https://example.invalid/video.mp4",
+      billing: { unit: "credits", reserved_micros: 1_200_000, cost_micros: 980_000 },
+    }, null, 2);
+  }
+  return JSON.stringify({ id: "local-video-id", object: "video", status: "cancelled" }, null, 2);
+}
+
+function docsProductKind(product) {
+  const outputs = Array.isArray(product.outputModalities) ? product.outputModalities : [];
+  if (String(product.modality || "").includes("video") || outputs.includes("video")) return "video";
+  if (!product.apiOnly && (outputs.length === 0 || outputs.includes("text"))) return "text";
+  return "";
+}
+
+function docsModelPricing(product, copy) {
+  if (docsProductKind(product) === "video") {
+    return copy.variableVideoPrice;
+  }
+  const input = Number(product.pricing?.inputPerMillion || 0);
+  const output = Number(product.pricing?.outputPerMillion || 0);
+  return `${input} / ${output} ${copy.creditsPerM}`;
+}
+
+function renderDocs() {
+  const root = $("#docsRoot");
+  if (!root) return;
+  const copy = docsCopy(activeLocale);
+  const docs = state.docs || {};
+  const apiBase = String(docs.apiBase || new URL("v1", document.baseURI)).replace(/\/$/, "");
+  const products = Array.isArray(docs.products) && docs.products.length
+    ? docs.products
+    : (state.data?.products || []).filter((product) => product.available && docsProductKind(product)).map((product) => ({
+        ...product,
+        upstreamModel: product.model,
+        pricing: {
+          unit: "credits",
+          inputPerMillion: product.inputCreditsPerMillion ?? product.inputCnyPerMillion,
+          outputPerMillion: product.outputCreditsPerMillion ?? product.outputCnyPerMillion,
+        },
+      }));
+  const member = Boolean(state.data && !state.anonymous);
+  const botUrl = docs.botUrl || state.data?.links?.bot || "https://t.me/tele_api_relay_bot";
+  const actionMarkup = member
+    ? '<button class="button docs-primary" data-page-link="keys">' + escapeHtml(copy.createKey) + '</button>' +
+      '<button class="button secondary" data-page-link="usage">' + escapeHtml(copy.viewUsage) + '</button>'
+    : '<a class="button docs-primary" href="' + escapeHtml(botUrl) + '">' + escapeHtml(copy.openTelegram) + '</a>';
+  const modelsMarkup = products.map((product) => {
+    const video = docsProductKind(product) === "video";
+    return '<article class="docs-model-card"><span class="docs-model-icon ' + escapeHtml(product.provider || "ai") + '">' +
+      escapeHtml((product.shortName || product.name || "AI").slice(0, 2).toUpperCase()) + '</span><div><strong>' +
+      escapeHtml(product.name || product.id) + '</strong><code>' + escapeHtml(product.id) + '</code><small>' +
+      escapeHtml(docsModelPricing(product, copy)) + '</small></div><span class="docs-model-kind ' + (video ? "video" : "") + '">' +
+      escapeHtml(video ? copy.videoModel : copy.textModel) + '</span></article>';
+  }).join("");
+  const endpointMarkup = DOC_ENDPOINTS.map((endpoint, index) => {
+    const requestId = `docs-request-${endpoint.id}`;
+    const responseId = `docs-response-${endpoint.id}`;
+    return '<details class="docs-endpoint"' + (index === 0 ? " open" : "") + '><summary><span class="method ' +
+      endpoint.method.toLowerCase() + '">' + endpoint.method + '</span><code>' + escapeHtml(endpoint.path) +
+      '</code><span class="endpoint-chevron">⌄</span></summary><div class="endpoint-body"><p>' +
+      escapeHtml(copy[endpoint.copyKey]) + '</p><div class="endpoint-note">' + escapeHtml(copy.authRequired) +
+      (endpoint.idempotent ? '<br>' + escapeHtml(copy.idemRequired) : "") + '</div><div class="code-title"><span>' +
+      escapeHtml(copy.request) + '</span><button data-copy-doc="' + requestId + '">' + escapeHtml(copy.copy) +
+      '</button></div><pre><code id="' + requestId + '">' + escapeHtml(curlSample(apiBase, endpoint)) +
+      '</code></pre><div class="code-title"><span>' + escapeHtml(copy.response) + '</span><button data-copy-doc="' +
+      responseId + '">' + escapeHtml(copy.copy) + '</button></div><pre><code id="' + responseId + '">' +
+      escapeHtml(docsResponseSample(endpoint.id)) + '</code></pre></div></details>';
+  }).join("");
+  const textProducts = products.filter((product) => docsProductKind(product) === "text");
+  const selectedId = state.data?.user?.selectedProductId;
+  const playgroundMarkup = member
+    ? '<form class="playground-card" id="playgroundForm"><div class="playground-grid"><label><span>' +
+      escapeHtml(copy.model) + '</span><select name="productId">' + textProducts.map((product) => '<option value="' +
+      escapeHtml(product.id) + '"' + (product.id === selectedId ? " selected" : "") + '>' + escapeHtml(product.name) +
+      '</option>').join("") + '</select></label><label><span>' + escapeHtml(copy.prompt) + '</span><textarea name="prompt" rows="4" maxlength="8000" placeholder="' +
+      escapeHtml(copy.promptPlaceholder) + '"></textarea></label></div><button class="button full docs-primary" type="submit">' +
+      escapeHtml(copy.run) + '</button><div class="playground-output" id="playgroundOutput"><span>' + escapeHtml(copy.result) +
+      '</span><p>' + escapeHtml(copy.emptyResult) + '</p><small id="playgroundUsage"></small></div></form>'
+    : '<div class="docs-locked"><span>↗</span><div><strong>' + escapeHtml(copy.playground) + '</strong><p>' +
+      escapeHtml(copy.anonymousPlayground) + '</p></div><a class="button secondary" href="' + escapeHtml(botUrl) + '">' +
+      escapeHtml(copy.openTelegram) + '</a></div>';
+
+  root.innerHTML = '<header class="docs-hero" id="docs-overview"><div class="docs-access"><i></i>' +
+    escapeHtml(member ? copy.memberMode : copy.publicMode) + '</div><p class="eyebrow">' + escapeHtml(copy.eyebrow) +
+    '</p><h1>' + escapeHtml(copy.title) + '</h1><p class="docs-lede">' + escapeHtml(copy.intro) +
+    '</p><div class="docs-actions">' + actionMarkup + '</div></header>' +
+    '<nav class="docs-jump" aria-label="' + escapeHtml(copy.sectionsLabel) + '"><a href="#docs-overview">' + escapeHtml(copy.navOverview) +
+    '</a><a href="#docs-models">' + escapeHtml(copy.navModels) + '</a><a href="#docs-reference">' + escapeHtml(copy.navReference) +
+    '</a><a href="#docs-playground">' + escapeHtml(copy.navPlayground) + '</a></nav>' +
+    '<section class="docs-facts"><article><span>' + escapeHtml(copy.apiBase) + '</span><code>' + escapeHtml(apiBase) +
+    '</code></article><article><span>' + escapeHtml(copy.authentication) + '</span><strong>' + escapeHtml(copy.authValue) +
+    '</strong></article><article><span>' + escapeHtml(copy.billing) + '</span><strong>' + escapeHtml(copy.billingValue) +
+    '</strong></article></section>' +
+    '<section class="docs-section"><p class="eyebrow">' + escapeHtml(copy.start) + '</p><h2>' + escapeHtml(copy.quickstart) +
+    '</h2><p>' + escapeHtml(copy.quickstartBody) + '</p><div class="code-title"><span>cURL</span><button data-copy-doc="docs-quickstart-code">' +
+    escapeHtml(copy.copy) + '</button></div><pre><code id="docs-quickstart-code">' + escapeHtml(quickstartSample(apiBase)) +
+    '</code></pre></section>' +
+    '<section class="docs-section" id="docs-models"><p class="eyebrow">' + escapeHtml(copy.models) + '</p><h2>' +
+    escapeHtml(copy.models) + '</h2><p>' + escapeHtml(copy.modelsBody) + '</p><div class="docs-model-list">' + modelsMarkup +
+    '</div></section>' +
+    '<section class="docs-section" id="docs-reference"><p class="eyebrow">API</p><h2>' + escapeHtml(copy.endpoints) +
+    '</h2><p>' + escapeHtml(copy.endpointsBody) + '</p><div class="docs-endpoints">' + endpointMarkup + '</div></section>' +
+    '<section class="docs-safety"><article><span>◎</span><div><strong>' + escapeHtml(copy.billingTitle) + '</strong><p>' +
+    escapeHtml(copy.billingBody) + '</p></div></article><article><span>!</span><div><strong>' + escapeHtml(copy.errorTitle) +
+    '</strong><p>' + escapeHtml(copy.errorBody) + '</p><code>' + escapeHtml(copy.errorCodes) + '</code></div></article></section>' +
+    '<section class="docs-section" id="docs-playground"><p class="eyebrow">' + escapeHtml(copy.playground) + '</p><h2>' +
+    escapeHtml(copy.playgroundTitle) + '</h2><p>' + escapeHtml(member ? copy.playgroundBody : copy.anonymousPlayground) +
+    '</p>' + playgroundMarkup + '</section>' +
+    (member ? '<section class="docs-key-cta"><div><strong>' + escapeHtml(copy.keyCta) + '</strong><p>' + escapeHtml(copy.keyCtaBody) +
+      '</p></div><button class="button secondary" data-page-link="keys">' + escapeHtml(copy.goKeys) + '</button></section>' : "") +
+    '<footer class="docs-footer">' + escapeHtml(copy.footer) + '</footer>';
+}
+
+async function runPlayground(form) {
+  const copy = docsCopy(activeLocale);
+  const button = form.querySelector('button[type="submit"]');
+  const output = $("#playgroundOutput");
+  const usage = $("#playgroundUsage");
+  const formData = new FormData(form);
+  const prompt = String(formData.get("prompt") || "").trim();
+  if (!prompt) throw new Error(copy.promptPlaceholder);
+  button.disabled = true;
+  button.textContent = copy.running;
+  output.classList.add("loading-result");
+  try {
+    const result = state.preview
+      ? {
+          output: `Preview response: ${prompt}`,
+          usage: { inputTokens: 8, outputTokens: 12 },
+          billing: { costMicros: 420, balanceMicros: state.data.user.balanceMicros - 420 },
+        }
+      : await api("/api/playground/chat", {
+          method: "POST",
+          body: JSON.stringify({ productId: formData.get("productId"), prompt, maxTokens: 800 }),
+        });
+    output.querySelector("p").textContent = result.output;
+    usage.textContent = `${copy.usage}: ${result.usage.inputTokens + result.usage.outputTokens} tokens · ${formatCredits(result.billing.costMicros, 4)}`;
+    if (!state.preview) await refreshUser();
+  } finally {
+    output.classList.remove("loading-result");
+    button.disabled = false;
+    button.textContent = copy.run;
+  }
 }
 
 function productById(id) {
@@ -956,8 +1161,13 @@ function renderAdmin() {
 }
 
 function setPage(page) {
+  if (state.anonymous && page !== "docs") page = "docs";
   if (page === "admin" && state.data?.user.role !== "admin") return;
   state.page = page;
+  const url = new URL(window.location.href);
+  if (page === "home") url.searchParams.delete("page");
+  else url.searchParams.set("page", page);
+  window.history.replaceState(null, "", url);
   $$(".page").forEach((node) => node.classList.toggle("active", node.dataset.page === page));
   $$(".nav-item").forEach((node) => node.classList.toggle("active", node.dataset.pageLink === page));
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1047,6 +1257,22 @@ async function saveProduct(productId) {
 document.addEventListener("click", async (event) => {
   const pageLink = event.target.closest("[data-page-link]");
   if (pageLink) return setPage(pageLink.dataset.pageLink);
+
+  const docsCopyButton = event.target.closest("[data-copy-doc]");
+  if (docsCopyButton) {
+    const source = document.getElementById(docsCopyButton.dataset.copyDoc);
+    if (!source) return;
+    try {
+      await navigator.clipboard.writeText(source.textContent);
+      const copy = docsCopy(activeLocale);
+      const previous = docsCopyButton.textContent;
+      docsCopyButton.textContent = copy.copied;
+      window.setTimeout(() => { docsCopyButton.textContent = previous; }, 1200);
+    } catch (error) {
+      showToast(error.message, "error");
+    }
+    return;
+  }
 
   const product = event.target.closest("[data-select-product]");
   if (product) {
@@ -1153,6 +1379,12 @@ document.addEventListener("click", async (event) => {
   }
 });
 
+document.addEventListener("submit", (event) => {
+  if (event.target.id !== "playgroundForm") return;
+  event.preventDefault();
+  runPlayground(event.target).catch((error) => showToast(error.message, "error"));
+});
+
 function initializeTelegram() {
   if (!telegram) return;
   telegram.ready();
@@ -1179,13 +1411,17 @@ function initializeModelCatalog() {
 
 function applyInitialRoute() {
   const requestedPage = new URLSearchParams(window.location.search).get("page");
+  if (state.anonymous) {
+    setPage("docs");
+    return;
+  }
   if (isLanguageLaunchRoute(requestedPage)) {
     setPage("home");
     expandLanguageControl();
     return;
   }
-  if (requestedPage === "keys") {
-    setPage("keys");
+  if (["keys", "docs", "usage", "account", "admin"].includes(requestedPage)) {
+    setPage(requestedPage);
     return;
   }
   if (requestedPage !== "models") return;
@@ -1206,24 +1442,43 @@ async function initialize() {
   initializeLanguageControl();
   initializeModelCatalog();
   initializeTelegram();
+  const explicitPreview = new URLSearchParams(window.location.search).get("preview") === "1";
+  state.docs = await publicApi("/api/public/docs").catch(() => ({
+    apiBase: new URL("v1", document.baseURI).toString().replace(/\/$/, ""),
+    botUrl: "https://t.me/tele_api_relay_bot",
+    products: [],
+  }));
+  if (!telegram?.initData && !explicitPreview) {
+    state.anonymous = true;
+    state.page = "docs";
+    document.documentElement.dataset.access = "public";
+    const brand = $(".brand");
+    brand.dataset.pageLink = "docs";
+    brand.setAttribute("aria-label", "Tele API Relay");
+    $("#serviceStatus").innerHTML = "<i></i>" + escapeHtml(t("公开文档"));
+    renderDocs();
+    $("#loading").classList.add("hidden");
+    applyInitialRoute();
+    return;
+  }
   try {
-    if (!telegram?.initData) throw new Error("no-telegram-context");
-    state.data = await api("/api/bootstrap");
-  } catch (error) {
-    if (!telegram?.initData || error.message === "no-telegram-context") {
+    if (explicitPreview && !telegram?.initData) {
       state.preview = true;
       state.data = previewData();
       $("#serviceStatus").innerHTML = "<i></i>" + escapeHtml(t("界面预览"));
-      showToast(t("当前是浏览器预览；真实数据请从 Bot 内打开"));
     } else {
-      $("#loading").innerHTML =
-        '<div class="fatal"><strong>' + escapeHtml(t("控制台连接失败")) + '</strong><p>' +
-        escapeHtml(error.message) +
-        '</p><button onclick="location.reload()">' + escapeHtml(t("重新加载")) + '</button></div>';
-      return;
+      state.data = await api("/api/bootstrap");
     }
+  } catch (error) {
+    $("#loading").innerHTML =
+      '<div class="fatal"><strong>' + escapeHtml(t("控制台连接失败")) + '</strong><p>' +
+      escapeHtml(error.message) +
+      '</p><button onclick="location.reload()">' + escapeHtml(t("重新加载")) + '</button></div>';
+    return;
   }
+  document.documentElement.dataset.access = "member";
   renderUser();
+  renderDocs();
   $("#loading").classList.add("hidden");
   applyInitialRoute();
 }

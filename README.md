@@ -10,8 +10,8 @@
 
 ### Telegram Bot
 
-- `/start`、`/models`、`/balance`、`/topup`、`/console`、`/clear`、`/help`、`/status` 命令。
-- 首页以模型目录、控制台、API Key、余额、新对话和语言入口组织，不再堆叠模型按钮。
+- `/start`、`/models`、`/balance`、`/topup`、`/console`、`/docs`、`/clear`、`/help`、`/status` 命令。
+- 首页以模型目录、控制台、Developer Docs、API Key、余额、新对话和语言入口组织，不再堆叠模型按钮。
 - Bot 通过安全 Agent 循环进行文字对话；Agent 只允许日期时间和可注入的网页搜索工具，不具备文件、Shell 或视频工具。
 - 对话上下文持久化到 PostgreSQL，服务重启后不会因内存清空而立即丢失。
 - 使用 Telegram Stars 创建充值订单，并在收到合法 `successful_payment` 后入账。
@@ -25,6 +25,9 @@
 - Mini App 支持英语、简体中文、日语和俄语；首次默认英语，不提供“跟随系统”，可手动选择并同步到用户数据库。
 - 支持模型搜索、分类和横向滚动选择；视频与其他 API-only 模型会展示，但不能设为 Bot 聊天模型。
 - 字体栈随当前界面语言和设备系统字体自动切换。
+- 同一 Mini App 内提供移动端优先的 Developer Docs，覆盖平台真实实现的文字、Agent 与视频接口，并根据启用产品动态展示模型目录。
+- 普通浏览器默认进入匿名 Docs，只能读取公开文档；Key、Usage、Account 和付费 Playground 必须通过 Telegram `initData` 验证。
+- Telegram 登录用户可在 Docs 内创建 Key、查看 Usage，并通过受保护的 Playground 发起按现有资金规则计费的文字请求。
 
 ### API 中转网关
 
@@ -130,6 +133,7 @@ Telegram 用户
 │   ├── postgres-store.mjs             # 正式 PostgreSQL 数据层
 │   ├── store.mjs                      # 本地 JSON 开发后端
 │   ├── i18n.mjs                       # 语言检测、用户偏好与日语/俄语资源
+│   ├── docs-content.mjs               # 四语 Developer Docs 与实际接口示例
 │   ├── ofox-client.mjs                # oFox 文字、Responses、视频客户端
 │   ├── agent-runner.mjs               # 限步、限费和安全工具循环
 │   ├── catalog.mjs                    # 精选目录与零售价格换算
