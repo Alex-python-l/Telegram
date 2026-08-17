@@ -91,8 +91,10 @@ test("the browser discovery module is served as an allowed static resource", asy
       telegramWebhookSecret: "test-secret",
     },
     store: {},
+    ofoxClient: null,
     gateway: {},
     billing: {},
+    telegram: {},
     bot: null,
     videoService: null,
   });
