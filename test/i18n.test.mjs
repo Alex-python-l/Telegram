@@ -76,6 +76,9 @@ test("Japanese and Russian catalogs include the multi-model picker", () => {
     "长上下文",
     "图像",
     "视频",
+    "图像生成",
+    "视频生成",
+    "多模态输入",
     "视频模型仅支持通过 API Key 调用，不能设为对话模型。",
   ];
   for (const message of required) {

@@ -12,6 +12,13 @@ import {
   docsCopy,
   quickstartSample,
 } from "./src/docs-content.mjs";
+import {
+  isApiOnlyProduct,
+  isSelectableProduct,
+  normalizedProductCategories,
+  normalizedProductInputModalities,
+  normalizedProductOutputModalities,
+} from "./src/model-discovery.mjs?v=20260817-model-output-categories";
 
 const telegram = window.Telegram?.WebApp;
 const EN_MESSAGES = Object.freeze({
@@ -195,10 +202,13 @@ const EN_MESSAGES = Object.freeze({
   "长上下文": "Long Context",
   "图像": "Image",
   "视频": "Video",
+  "图像生成": "Image generation",
+  "视频生成": "Video generation",
   "暂无匹配模型": "No matching models",
   "尝试其他关键词或分类。": "Try another keyword or category.",
   "文本": "Text",
   "多模态": "Multimodal",
+  "多模态输入": "Multimodal input",
   "仅 API": "API ONLY",
   "通过 API Key 调用": "Use with an API key",
   "该模型仅支持通过 API Key 调用，不能设为对话模型。": "This model is API-only and cannot be selected for chat.",
@@ -529,8 +539,10 @@ function previewData() {
         description: "Long-context reasoning with multimodal input",
         enabled: true,
         available: true,
-        modality: ["text", "image"],
-        categories: ["reasoning", "long-context", "image"],
+        modality: "multimodal",
+        inputModalities: ["text", "image"],
+        outputModalities: ["text"],
+        categories: ["reasoning", "long-context"],
         inputCnyPerMillion: 9,
         outputCnyPerMillion: 72,
       },
@@ -801,83 +813,28 @@ const MODEL_CATEGORIES = Object.freeze([
   { id: "fast", label: "快速" },
   { id: "coding", label: "编程" },
   { id: "long-context", label: "长上下文" },
-  { id: "image", label: "图像" },
-  { id: "video", label: "视频" },
+  { id: "image", label: "图像生成" },
+  { id: "video", label: "视频生成" },
 ]);
 
-function normalizedProductModalities(product) {
-  const source = product.modality ?? product.modalities ?? product.outputModality ?? "text";
-  const declared = [
-    ...(Array.isArray(product.inputModalities) ? product.inputModalities : []),
-    ...(Array.isArray(product.outputModalities) ? product.outputModalities : []),
-  ];
-  const values = declared.length
-    ? declared
-    : Array.isArray(source)
-      ? source
-      : typeof source === "object" && source
-        ? [...(Array.isArray(source.input) ? source.input : []), ...(Array.isArray(source.output) ? source.output : [])]
-        : String(source).split(/[^a-z0-9]+/i);
-  const normalized = values
-    .map((value) => String(value || "").trim().toLowerCase())
-    .filter(Boolean);
-  return normalized.length ? [...new Set(normalized)] : ["text"];
-}
-
-function normalizedProductCategories(product) {
-  const raw = [product.category, ...(Array.isArray(product.categories) ? product.categories : []), ...(Array.isArray(product.tags) ? product.tags : [])]
-    .flatMap((value) => String(value || "").toLowerCase().split(/[,+/]/))
-    .map((value) => value.trim().replace(/[ _]+/g, "-"))
-    .filter(Boolean);
-  const capabilities = Array.isArray(product.capabilities)
-    ? product.capabilities.map((value) => String(value).toLowerCase().replace(/[ _]+/g, "-"))
-    : [];
-  const categories = new Set([...raw, ...capabilities]);
-  const modalities = normalizedProductModalities(product);
-  const searchText = [product.id, product.name, product.shortName, product.model, product.description]
-    .map((value) => String(value || "").toLowerCase())
-    .join(" ");
-  if (product.featured === true) categories.add("featured");
-  if (product.reasoning === true) categories.add("reasoning");
-  if (product.fast === true) categories.add("fast");
-  if (product.coding === true) categories.add("coding");
-  if (product.longContext === true || product.long_context === true) categories.add("long-context");
-  if (/\b(reason|reasoning|thinking)\b/.test(searchText)) categories.add("reasoning");
-  if (/\b(fast|flash|mini|haiku|lightning|turbo)\b/.test(searchText)) categories.add("fast");
-  if (/\b(code|coder|coding|programming)\b/.test(searchText)) categories.add("coding");
-  if (/long[ -]?context/.test(searchText) || Number(product.inputSchema?.contextLength || product.contextLength) >= 128_000) categories.add("long-context");
-  if (modalities.includes("image")) categories.add("image");
-  if (modalities.includes("video")) categories.add("video");
-  const hasDiscoveryMetadata = product.featured !== undefined || product.category || product.categories || product.tags || product.capabilities || product.modality || product.modalities;
-  if (!hasDiscoveryMetadata) categories.add("featured");
-  return categories;
-}
-
-function isApiOnlyProduct(product) {
-  return Boolean(product.apiOnly || product.api_only || normalizedProductModalities(product).includes("video"));
-}
-
-function isSelectableProduct(product) {
-  return product.available !== false && product.enabled !== false && !isApiOnlyProduct(product);
-}
-
 function apiOnlySelectionMessage(product) {
-  const isVideo = normalizedProductModalities(product).includes("video") || normalizedProductCategories(product).has("video");
+  const isVideo = normalizedProductOutputModalities(product).includes("video");
   return t(isVideo
     ? "视频模型仅支持通过 API Key 调用，不能设为对话模型。"
     : "该模型仅支持通过 API Key 调用，不能设为对话模型。");
 }
 
 function modalityLabel(product) {
-  const modalities = normalizedProductModalities(product);
-  if (modalities.includes("video")) return t("视频");
-  if (modalities.includes("image") && modalities.includes("text")) return t("多模态");
-  if (modalities.includes("image")) return t("图像");
+  const inputs = normalizedProductInputModalities(product);
+  const outputs = normalizedProductOutputModalities(product);
+  if (outputs.includes("video")) return t("视频生成");
+  if (outputs.includes("image")) return t("图像生成");
+  if (inputs.some((value) => value !== "text")) return t("多模态输入");
   return t("文本");
 }
 
 function productPricingLabel(product) {
-  if (normalizedProductModalities(product).includes("video")) return t("按生成量计费");
+  if (normalizedProductOutputModalities(product).includes("video")) return t("按生成量计费");
   const input = Number(product.inputCreditsPerMillion ?? product.inputCnyPerMillion);
   const output = Number(product.outputCreditsPerMillion ?? product.outputCnyPerMillion);
   if (!Number.isFinite(input) || !Number.isFinite(output)) return "";
@@ -890,7 +847,15 @@ function productPricingLabel(product) {
 function renderModelCategories() {
   const rail = $("#modelCategories");
   if (!rail) return;
-  rail.innerHTML = MODEL_CATEGORIES.map((category) =>
+  const products = state.data?.products || [];
+  const visibleCategories = MODEL_CATEGORIES.filter((category) =>
+    category.id === "featured"
+      || products.some((product) => normalizedProductCategories(product).has(category.id)),
+  );
+  if (!visibleCategories.some((category) => category.id === state.modelCategory)) {
+    state.modelCategory = visibleCategories[0]?.id || "featured";
+  }
+  rail.innerHTML = visibleCategories.map((category) =>
     '<button class="model-category ' + (category.id === state.modelCategory ? "active" : "") +
     '" type="button" data-model-category="' + category.id + '" aria-pressed="' +
     String(category.id === state.modelCategory) + '">' + escapeHtml(t(category.label)) + "</button>"
