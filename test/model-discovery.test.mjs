@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { once } from "node:events";
+import { createPlatformServer } from "../server.mjs";
 import {
   isApiOnlyProduct,
   isSelectableProduct,
@@ -77,4 +79,32 @@ test("text discovery heuristics remain available without leaking into media mode
   assert.equal(categories.has("long-context"), true);
   assert.equal(categories.has("image"), false);
   assert.equal(categories.has("video"), false);
+});
+
+test("the browser discovery module is served as an allowed static resource", async () => {
+  const app = await createPlatformServer({
+    config: {
+      host: "127.0.0.1",
+      port: 0,
+      telegramUpdateMode: "polling",
+      telegramWebhookPath: "/telegram/webhook/test",
+      telegramWebhookSecret: "test-secret",
+    },
+    store: {},
+    gateway: {},
+    billing: {},
+    bot: null,
+    videoService: null,
+  });
+  app.server.listen(0, "127.0.0.1");
+  await once(app.server, "listening");
+  try {
+    const { port } = app.server.address();
+    const response = await fetch(`http://127.0.0.1:${port}/src/model-discovery.mjs`);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type") || "", /text\/javascript/);
+    assert.match(await response.text(), /normalizedProductOutputModalities/);
+  } finally {
+    await new Promise((resolve, reject) => app.server.close((error) => error ? reject(error) : resolve()));
+  }
 });

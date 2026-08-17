@@ -24,6 +24,7 @@ const publicFiles = new Set([
   "app.js",
   "src/i18n.mjs",
   "src/docs-content.mjs",
+  "src/model-discovery.mjs",
 ]);
 const mimeTypes = {
   ".css": "text/css; charset=utf-8",
