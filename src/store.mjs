@@ -44,6 +44,20 @@ function usageMicros(value, field) {
   return parsed;
 }
 
+function conversationThreadId(value = 0) {
+  const parsed = Number(value ?? 0);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    throw businessError("INVALID_MESSAGE_THREAD_ID", "messageThreadId must be a non-negative safe integer");
+  }
+  return parsed;
+}
+
+function conversationKey(userId, productId, messageThreadId = 0) {
+  const threadId = conversationThreadId(messageThreadId);
+  const base = `${userId}:${productId}`;
+  return threadId === 0 ? base : `${base}:thread:${threadId}`;
+}
+
 function videoJobCutoff(value) {
   const parsed = value === undefined || value === null ? new Date() : new Date(value);
   if (Number.isNaN(parsed.getTime())) {
@@ -1041,12 +1055,20 @@ export class Store {
     // JSON store remains a development fallback; production audit logs live in PostgreSQL.
   }
 
-  async getConversation(userId, productId, limit = 16) {
-    return clone((this.conversations.get(`${userId}:${productId}`) || []).slice(-limit));
+  async getConversation(userId, productId, limit = 16, messageThreadId = 0) {
+    const key = conversationKey(userId, productId, messageThreadId);
+    return clone((this.conversations.get(key) || []).slice(-limit));
   }
 
-  async appendConversationTurn(userId, productId, userContent, assistantContent, keep = 16) {
-    const key = `${userId}:${productId}`;
+  async appendConversationTurn(
+    userId,
+    productId,
+    userContent,
+    assistantContent,
+    keep = 16,
+    messageThreadId = 0,
+  ) {
+    const key = conversationKey(userId, productId, messageThreadId);
     const history = this.conversations.get(key) || [];
     this.conversations.set(key, [
       ...history,
@@ -1055,9 +1077,17 @@ export class Store {
     ].slice(-keep));
   }
 
-  async clearConversations(userId) {
+  async clearConversations(userId, messageThreadId) {
+    const normalizedThreadId = messageThreadId === undefined
+      ? undefined
+      : conversationThreadId(messageThreadId);
+    const prefix = `${userId}:`;
+    const threadSuffix = normalizedThreadId > 0 ? `:thread:${normalizedThreadId}` : "";
     for (const key of this.conversations.keys()) {
-      if (key.startsWith(`${userId}:`)) this.conversations.delete(key);
+      if (!key.startsWith(prefix)) continue;
+      if (normalizedThreadId === undefined) this.conversations.delete(key);
+      else if (normalizedThreadId === 0 && !key.includes(":thread:")) this.conversations.delete(key);
+      else if (normalizedThreadId > 0 && key.endsWith(threadSuffix)) this.conversations.delete(key);
     }
   }
 

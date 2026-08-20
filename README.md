@@ -1,6 +1,6 @@
 # Telegram API 中转站
 
-Mini App 访问链路、Telegram 身份验证、Webhook、当前服务器结构及标准发布/回滚流程，请参阅 [Mini App 访问与服务器部署操作文档](docs/MINI_APP_ACCESS_AND_DEPLOYMENT.md)。
+Mini App 访问链路、Telegram 身份验证、Webhook、当前服务器结构及标准发布/回滚流程，请参阅 [Mini App 访问与服务器部署操作文档](docs/MINI_APP_ACCESS_AND_DEPLOYMENT.md)。私聊 Topics 的启用、数据模型和验证方式见 [Telegram 私聊 Topics 支持说明](docs/TELEGRAM_PRIVATE_TOPICS.md)。
 
 一个基于 Telegram Bot、Telegram Mini App、Node.js 和 PostgreSQL 构建的多模型 API 中转与计费平台。
 
@@ -16,6 +16,7 @@ Mini App 访问链路、Telegram 身份验证、Webhook、当前服务器结构�
 - 首页以模型目录、控制台、Developer Docs、API Key、余额、新对话和语言入口组织，不再堆叠模型按钮。
 - Bot 通过安全 Agent 循环进行文字对话；Agent 只允许日期时间和可注入的网页搜索工具，不具备文件、Shell 或视频工具。
 - 对话上下文持久化到 PostgreSQL，服务重启后不会因内存清空而立即丢失。
+- 支持 Telegram 私聊 Topics：回复会回到原 Topic，上下文按用户、模型和 Topic 隔离；All Messages 保持兼容。
 - 使用 Telegram Stars 创建充值订单，并在收到合法 `successful_payment` 后入账。
 - Webhook Secret Token 验证和数据库级 Update 去重。
 

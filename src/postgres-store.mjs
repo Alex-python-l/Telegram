@@ -9,6 +9,7 @@ const migrations = [
   { version: 1, name: "initial", path: fileURLToPath(new URL("../migrations/001_initial.sql", import.meta.url)) },
   { version: 2, name: "money_safety", path: fileURLToPath(new URL("../migrations/002_money_safety.sql", import.meta.url)) },
   { version: 3, name: "ofox_multimodel", path: fileURLToPath(new URL("../migrations/003_ofox_multimodel.sql", import.meta.url)) },
+  { version: 4, name: "private_chat_topics", path: fileURLToPath(new URL("../migrations/004_private_chat_topics.sql", import.meta.url)) },
 ];
 
 const SUPPORTED_LOCALES = new Set(["en", "zh-CN", "ja", "ru"]);
@@ -58,6 +59,14 @@ function usageMicros(value, field) {
   const parsed = Number(value ?? 0);
   if (!Number.isSafeInteger(parsed) || parsed < 0) {
     throw businessError("INVALID_USAGE_COST", `${field} must be a non-negative safe integer`);
+  }
+  return parsed;
+}
+
+function conversationThreadId(value = 0) {
+  const parsed = Number(value ?? 0);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    throw businessError("INVALID_MESSAGE_THREAD_ID", "messageThreadId must be a non-negative safe integer");
   }
   return parsed;
 }
@@ -1516,28 +1525,37 @@ export class PostgresStore {
     return this.insertAudit(this.pool, actorId, action, targetType, targetId, details);
   }
 
-  async getConversation(userId, productId, limit = 16) {
+  async getConversation(userId, productId, limit = 16, messageThreadId = 0) {
+    const threadId = conversationThreadId(messageThreadId);
     const result = await this.pool.query(
       `SELECT m.role,m.content FROM conversation_sessions s
        JOIN LATERAL (
          SELECT role,content,id FROM conversation_messages
-         WHERE session_id=s.id ORDER BY id DESC LIMIT $3
+         WHERE session_id=s.id ORDER BY id DESC LIMIT $4
        ) m ON TRUE
-       WHERE s.user_id=$1 AND s.product_id=$2 ORDER BY m.id`,
-      [String(userId), productId, Math.max(1, Math.min(100, number(limit)))],
+       WHERE s.user_id=$1 AND s.product_id=$2 AND s.message_thread_id=$3 ORDER BY m.id`,
+      [String(userId), productId, threadId, Math.max(1, Math.min(100, number(limit)))],
     );
     return result.rows.map(({ role, content }) => ({ role, content }));
   }
 
-  async appendConversationTurn(userId, productId, userContent, assistantContent, keep = 16) {
+  async appendConversationTurn(
+    userId,
+    productId,
+    userContent,
+    assistantContent,
+    keep = 16,
+    messageThreadId = 0,
+  ) {
+    const threadId = conversationThreadId(messageThreadId);
     return this.withTransaction(async (client) => {
       const sessionId = randomUUID();
       const session = await client.query(
-        `INSERT INTO conversation_sessions (id,user_id,product_id)
-         VALUES ($1,$2,$3)
-         ON CONFLICT (user_id,product_id) DO UPDATE SET updated_at=NOW()
+        `INSERT INTO conversation_sessions (id,user_id,product_id,message_thread_id)
+         VALUES ($1,$2,$3,$4)
+         ON CONFLICT (user_id,product_id,message_thread_id) DO UPDATE SET updated_at=NOW()
          RETURNING id`,
-        [sessionId, String(userId), productId],
+        [sessionId, String(userId), productId, threadId],
       );
       const id = session.rows[0].id;
       await client.query(
@@ -1554,8 +1572,15 @@ export class PostgresStore {
     });
   }
 
-  async clearConversations(userId) {
-    await this.pool.query("DELETE FROM conversation_sessions WHERE user_id=$1", [String(userId)]);
+  async clearConversations(userId, messageThreadId) {
+    if (messageThreadId === undefined) {
+      await this.pool.query("DELETE FROM conversation_sessions WHERE user_id=$1", [String(userId)]);
+      return;
+    }
+    await this.pool.query(
+      "DELETE FROM conversation_sessions WHERE user_id=$1 AND message_thread_id=$2",
+      [String(userId), conversationThreadId(messageThreadId)],
+    );
   }
 
   async importLegacyState(state) {

@@ -46,6 +46,7 @@ const BOT_TEXT = {
     paymentSuccess: ({ credit, balance }) => `Top-up successful: ${credit} credits added.\nCurrent balance: ${balance} credits`,
     productUnavailable: "This model is currently unavailable.",
     productSelected: ({ product }) => `Switched to ${product}. You can send a message now.`,
+    inaccessibleButton: "This old button is no longer accessible. Open the latest Bot menu and try again.",
     actionFailed: "Unable to complete this action. Please try again.",
   },
   "zh-CN": {
@@ -116,6 +117,28 @@ function commandOf(text) {
   return String(text || "").trim().split(/\s+/, 1)[0].split("@", 1)[0].toLowerCase();
 }
 
+function messageThreadIdOf(message) {
+  const value = message?.message_thread_id;
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+function conversationThreadIdOf(message) {
+  return messageThreadIdOf(message) ?? 0;
+}
+
+function threadSendOptions(message) {
+  const messageThreadId = messageThreadIdOf(message);
+  return messageThreadId === null ? {} : { messageThreadId };
+}
+
+function logUpdateContext(kind, message) {
+  const chatId = message?.chat?.id ?? "unknown";
+  const messageThreadId = messageThreadIdOf(message);
+  console.info(
+    `[bot] ${kind} chat_id=${chatId} message_thread_id=${messageThreadId ?? "all"}`,
+  );
+}
+
 export class BotService {
   constructor({ config, store, billing, telegram }) {
     this.config = config;
@@ -176,9 +199,13 @@ export class BotService {
 
   async sendText(chatId, text, options = {}) {
     const chunks = splitMessage(text);
+    const messageThreadId = Number.isSafeInteger(options.messageThreadId) && options.messageThreadId > 0
+      ? options.messageThreadId
+      : null;
     for (let index = 0; index < chunks.length; index += 1) {
       await this.telegram.call("sendMessage", {
         chat_id: chatId,
+        ...(messageThreadId === null ? {} : { message_thread_id: messageThreadId }),
         text: chunks[index],
         ...(index === 0 && options.replyTo
           ? { reply_parameters: { message_id: options.replyTo } }
@@ -277,7 +304,9 @@ export class BotService {
       throw error;
     }
     console.log(
-      `[bot] @${this.me.username} 已启动（${this.config.telegramUpdateMode}），开放 ${(await this.availableProducts()).length} 个产品`,
+      `[bot] @${this.me.username} started mode=${this.config.telegramUpdateMode} ` +
+      `private_topics=${Boolean(this.me.has_topics_enabled)} ` +
+      `products=${(await this.availableProducts()).length}`,
     );
   }
 
@@ -286,18 +315,23 @@ export class BotService {
     await this.pollPromise?.catch(() => undefined);
   }
 
-  enqueue(message) {
+  enqueue(message, work = () => this.handleMessage(message)) {
     const chatId = String(message?.chat?.id || "unknown");
-    const previous = this.chatQueues.get(chatId) || Promise.resolve();
-    const current = previous.then(() => this.handleMessage(message));
+    const messageThreadId = messageThreadIdOf(message);
+    const queueKey = `${chatId}:${messageThreadId ?? "all"}`;
+    const previous = this.chatQueues.get(queueKey) || Promise.resolve();
+    const current = previous.then(work);
     // Recover only the queue tail so later messages can continue. Webhook
     // callers receive `current` and can return a retryable error to Telegram.
     const queued = current.catch((error) => {
-      console.error("[bot] 消息处理失败：", error?.message || error);
+      console.error(
+        `[bot] update failed chat_id=${chatId} message_thread_id=${messageThreadId ?? "all"}:`,
+        error?.message || error,
+      );
     }).finally(() => {
-      if (this.chatQueues.get(chatId) === queued) this.chatQueues.delete(chatId);
+      if (this.chatQueues.get(queueKey) === queued) this.chatQueues.delete(queueKey);
     });
-    this.chatQueues.set(chatId, queued);
+    this.chatQueues.set(queueKey, queued);
     return current;
   }
 
@@ -331,8 +365,17 @@ export class BotService {
   async receiveUpdate(update) {
     if (!update || typeof update !== "object") return;
     const work = [];
-    if (update.message) work.push(this.enqueue(update.message));
-    if (update.callback_query) work.push(this.handleCallback(update.callback_query));
+    if (update.message) {
+      logUpdateContext("message", update.message);
+      work.push(this.enqueue(update.message));
+    }
+    if (update.callback_query) {
+      const callbackMessage = update.callback_query.message;
+      logUpdateContext("callback_query", callbackMessage);
+      work.push(callbackMessage?.chat
+        ? this.enqueue(callbackMessage, () => this.handleCallback(update.callback_query))
+        : this.handleCallback(update.callback_query));
+    }
     if (update.pre_checkout_query) work.push(this.handlePreCheckout(update.pre_checkout_query));
     await Promise.all(work);
   }
@@ -357,12 +400,17 @@ export class BotService {
         product: product?.name || "DeepSeek V4 Flash",
         balance: formatCredits(user.balanceMicros),
       }),
-      { replyTo: message.message_id, replyMarkup: await this.mainKeyboard(user) },
+      {
+        ...threadSendOptions(message),
+        replyTo: message.message_id,
+        replyMarkup: await this.mainKeyboard(user),
+      },
     );
   }
 
-  async sendTopups(chatId, user) {
+  async sendTopups(chatId, user, options = {}) {
     await this.sendText(chatId, t(user, "topupIntro"), {
+      ...options,
       replyMarkup: {
         inline_keyboard: TOPUP_PACKS.map((pack) => [
           {
@@ -377,6 +425,8 @@ export class BotService {
   async handleMessage(message) {
     if (!message?.chat || message.chat.type !== "private" || message.from?.is_bot) return;
     const user = await this.ensureMessageUser(message);
+    const threadOptions = threadSendOptions(message);
+    const conversationThreadId = conversationThreadIdOf(message);
 
     if (message.successful_payment) {
       await this.handleSuccessfulPayment(message, user);
@@ -386,6 +436,7 @@ export class BotService {
     const text = message.text?.trim();
     if (!text) {
       await this.sendText(message.chat.id, t(user, "textOnly"), {
+        ...threadOptions,
         replyTo: message.message_id,
       });
       return;
@@ -394,12 +445,13 @@ export class BotService {
     const command = commandOf(text);
     if (command === "/start") {
       const parameter = text.split(/\s+/, 2)[1] || "direct";
-      if (parameter === "topup") await this.sendTopups(message.chat.id, user);
+      if (parameter === "topup") await this.sendTopups(message.chat.id, user, threadOptions);
       else await this.sendWelcome(message, parameter);
       return;
     }
     if (command === "/models") {
       await this.sendText(message.chat.id, t(user, "modelsIntro"), {
+        ...threadOptions,
         replyMarkup: this.config.publicBaseUrl
           ? { inline_keyboard: [[{ text: t(user, "chooseModel"), web_app: { url: this.webAppUrl("models") } }]] }
           : await this.mainKeyboard(user),
@@ -416,21 +468,23 @@ export class BotService {
           tokens: dashboard.metrics.inputTokens + dashboard.metrics.outputTokens,
           spend: formatCredits(dashboard.metrics.spendMicros),
         }),
-        { replyMarkup: await this.mainKeyboard(dashboard.user) },
+        { ...threadOptions, replyMarkup: await this.mainKeyboard(dashboard.user) },
       );
       return;
     }
     if (command === "/topup") {
-      await this.sendTopups(message.chat.id, user);
+      await this.sendTopups(message.chat.id, user, threadOptions);
       return;
     }
     if (command === "/console") {
       if (!this.config.publicBaseUrl) {
         await this.sendText(message.chat.id, t(user, "consoleMissing"), {
+          ...threadOptions,
           replyTo: message.message_id,
         });
       } else {
         await this.sendText(message.chat.id, t(user, "consoleIntro"), {
+          ...threadOptions,
           replyMarkup: {
             inline_keyboard: [
               [{ text: t(user, "console"), web_app: { url: this.webAppUrl() } }],
@@ -443,10 +497,12 @@ export class BotService {
     if (command === "/docs") {
       if (!this.config.publicBaseUrl) {
         await this.sendText(message.chat.id, t(user, "consoleMissing"), {
+          ...threadOptions,
           replyTo: message.message_id,
         });
       } else {
         await this.sendText(message.chat.id, t(user, "docsIntro"), {
+          ...threadOptions,
           replyMarkup: {
             inline_keyboard: [
               [{ text: t(user, "docs"), web_app: { url: this.webAppUrl("docs") } }],
@@ -457,8 +513,9 @@ export class BotService {
       return;
     }
     if (command === "/clear") {
-      await this.store.clearConversations(user.id);
+      await this.store.clearConversations(user.id, conversationThreadId);
       await this.sendText(message.chat.id, t(user, "cleared"), {
+        ...threadOptions,
         replyTo: message.message_id,
       });
       return;
@@ -471,21 +528,33 @@ export class BotService {
           models: products.map((item) => item.name).join(", ") || "—",
           balance: formatCredits(user.balanceMicros),
         }),
-        { replyMarkup: await this.mainKeyboard(user) },
+        { ...threadOptions, replyMarkup: await this.mainKeyboard(user) },
       );
       return;
     }
     if (command === "/help") {
       await this.sendText(message.chat.id, t(user, "help"), {
+        ...threadOptions,
         replyMarkup: await this.mainKeyboard(user),
       });
       return;
     }
 
     const product = await this.store.getProduct(user.selectedProductId);
-    const history = await this.store.getConversation(user.id, product?.id || "deepseek-v4-flash", HISTORY_TURNS * 2);
+    const history = await this.store.getConversation(
+      user.id,
+      product?.id || "deepseek-v4-flash",
+      HISTORY_TURNS * 2,
+      conversationThreadId,
+    );
     const clipped = text.slice(0, MAX_INPUT_CHARS);
-    await this.telegram.call("sendChatAction", { chat_id: message.chat.id, action: "typing" });
+    await this.telegram.call("sendChatAction", {
+      chat_id: message.chat.id,
+      ...(threadOptions.messageThreadId !== undefined
+        ? { message_thread_id: threadOptions.messageThreadId }
+        : {}),
+      action: "typing",
+    });
     try {
       const result = await this.billing.complete({
         userId: user.id,
@@ -500,9 +569,11 @@ export class BotService {
         clipped,
         result.text,
         HISTORY_TURNS * 2,
+        conversationThreadId,
       );
       const lowBalance = result.balanceMicros < 100_000;
       await this.sendText(message.chat.id, result.text, {
+        ...threadOptions,
         replyTo: message.message_id,
         ...(lowBalance
           ? { replyMarkup: { inline_keyboard: [[{ text: t(user, "lowBalance"), callback_data: "topup" }]] } }
@@ -514,6 +585,7 @@ export class BotService {
         message.chat.id,
         insufficient ? t(user, "insufficient") : t(user, "unavailable"),
         {
+          ...threadOptions,
           replyTo: message.message_id,
           replyMarkup: insufficient
             ? { inline_keyboard: [[{ text: t(user, "topupButton"), callback_data: "topup" }]] }
@@ -525,6 +597,16 @@ export class BotService {
 
   async handleCallback(query) {
     if (!query?.message?.chat || !query.from) return;
+    if (query.message.date === 0) {
+      await this.telegram.call("answerCallbackQuery", {
+        callback_query_id: query.id,
+        text: t(null, "inaccessibleButton"),
+        show_alert: true,
+      });
+      return;
+    }
+    const threadOptions = threadSendOptions(query.message);
+    const conversationThreadId = conversationThreadIdOf(query.message);
     const user = await this.store.ensureUser({
       id: query.from.id,
       username: query.from.username,
@@ -534,7 +616,7 @@ export class BotService {
     try {
       if (query.data === "topup") {
         await this.telegram.call("answerCallbackQuery", { callback_query_id: query.id });
-        await this.sendTopups(query.message.chat.id, user);
+        await this.sendTopups(query.message.chat.id, user, threadOptions);
         return;
       }
       if (query.data === "balance") {
@@ -545,13 +627,14 @@ export class BotService {
           calls: dashboard.metrics.calls,
           tokens: dashboard.metrics.inputTokens + dashboard.metrics.outputTokens,
           spend: formatCredits(dashboard.metrics.spendMicros),
-        }), { replyMarkup: await this.mainKeyboard(dashboard.user) });
+        }), { ...threadOptions, replyMarkup: await this.mainKeyboard(dashboard.user) });
         return;
       }
       if (query.data === "clear") {
-        await this.store.clearConversations(user.id);
+        await this.store.clearConversations(user.id, conversationThreadId);
         await this.telegram.call("answerCallbackQuery", { callback_query_id: query.id });
         await this.sendText(query.message.chat.id, t(user, "cleared"), {
+          ...threadOptions,
           replyMarkup: await this.mainKeyboard(user),
         });
         return;
@@ -559,6 +642,7 @@ export class BotService {
       if (query.data === "help") {
         await this.telegram.call("answerCallbackQuery", { callback_query_id: query.id });
         await this.sendText(query.message.chat.id, t(user, "help"), {
+          ...threadOptions,
           replyMarkup: await this.mainKeyboard(user),
         });
         return;
@@ -573,6 +657,7 @@ export class BotService {
           text: t(user, "productSelected", { product: product.name }),
         });
         await this.sendText(query.message.chat.id, t(user, "productSelected", { product: product.name }), {
+          ...threadOptions,
           replyMarkup: await this.mainKeyboard(await this.store.getUser(user.id)),
         });
         return;
@@ -584,7 +669,10 @@ export class BotService {
         await this.sendText(
           query.message.chat.id,
           `${packLabel(invoice.pack)} · ${invoice.pack.stars} Stars → ${formatCredits(invoice.pack.creditsMicros)} credits`,
-          { replyMarkup: { inline_keyboard: [[{ text: t(user, "paymentButton"), url: invoice.link }]] } },
+          {
+            ...threadOptions,
+            replyMarkup: { inline_keyboard: [[{ text: t(user, "paymentButton"), url: invoice.link }]] },
+          },
         );
       }
     } catch (error) {
@@ -628,6 +716,7 @@ export class BotService {
       payment.total_amount !== pack.stars
     ) {
       await this.sendText(message.chat.id, t(user, "paymentNoticeInvalid"), {
+        ...threadSendOptions(message),
         replyTo: message.message_id,
       });
       return;
@@ -641,7 +730,11 @@ export class BotService {
             credit: formatCredits(pack.creditsMicros),
             balance: formatCredits(result.user.balanceMicros),
           }),
-      { replyTo: message.message_id, replyMarkup: await this.mainKeyboard(result.user) },
+      {
+        ...threadSendOptions(message),
+        replyTo: message.message_id,
+        replyMarkup: await this.mainKeyboard(result.user),
+      },
     );
   }
 }
