@@ -8,7 +8,7 @@ export class TelegramClient {
   }
 
   async call(method, payload = {}, timeoutMs = 35_000) {
-    if (!this.token) throw new Error("Telegram Bot Token 未配置");
+    if (!this.token) throw new Error("Telegram Bot token is not configured");
     const response = await fetch(`${this.baseUrl}/${method}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -18,7 +18,7 @@ export class TelegramClient {
     const data = await response.json().catch(() => null);
     if (!response.ok || !data?.ok) {
       const description = data?.description || `HTTP ${response.status}`;
-      throw new Error(`Telegram ${method} 失败：${description}`);
+      throw new Error(`Telegram ${method} failed: ${description}`);
     }
     return data.result;
   }
@@ -36,7 +36,12 @@ export class TelegramClient {
 
   async createTopupInvoiceLink(userId, packId) {
     const pack = TOPUP_PACKS.find((item) => item.id === packId);
-    if (!pack) throw new Error("充值套餐不存在");
+    if (!pack) throw new Error("Top-up pack not found");
+    const label = {
+      starter: "Starter pack",
+      standard: "Standard pack",
+      power: "Power pack",
+    }[pack.id] || "Credit pack";
     const payload = JSON.stringify({
       v: 1,
       type: "topup",
@@ -45,12 +50,12 @@ export class TelegramClient {
       nonce: randomUUID().slice(0, 8),
     });
     const link = await this.call("createInvoiceLink", {
-      title: `Tele API ${pack.label}`,
-      description: `${pack.stars} Stars 兑换 ¥${(pack.creditsMicros / 1_000_000).toFixed(2)} 服务额度`,
+      title: `Tele API ${label}`,
+      description: `${pack.stars} Stars for ${(pack.creditsMicros / 1_000_000).toFixed(2)} service credits`,
       payload,
       provider_token: "",
       currency: "XTR",
-      prices: [{ label: pack.label, amount: pack.stars }],
+      prices: [{ label, amount: pack.stars }],
     });
     return { link, pack, payload };
   }

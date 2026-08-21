@@ -34,7 +34,7 @@ test("Telegram Mini App 签名可验证且篡改会失败", () => {
   assert.equal(result.user.id, 42);
   assert.throws(
     () => verifyTelegramInitData(initData.replace("Owner", "Attacker"), token),
-    /签名无效/,
+    /Invalid Telegram authentication signature/,
   );
 });
 
@@ -56,7 +56,7 @@ test("Store 支持用户、API Key、计费和支付幂等", async (context) => 
     messages: [{ role: "user", content: "测试" }],
     source: "test",
   });
-  assert.match(completion.text, /模拟回答/);
+  assert.match(completion.text, /Preview response/);
   assert.ok(completion.usage.costMicros > 0);
 
   const pack = TOPUP_PACKS[0];
@@ -71,17 +71,17 @@ test("Store 支持用户、API Key、计费和支付幂等", async (context) => 
   assert.equal(second.duplicate, true);
 });
 
-test("Store 同步环境模型且保留管理员手动覆盖", async (context) => {
+test("Store 固定 oFox 产品模型且保留管理员手动覆盖", async (context) => {
   const config = testConfig("product-model-sync");
   context.after(() => unlink(config.dataPath).catch(() => undefined));
   config.providers.anthropic.model = "claude-config-v1";
   const initial = await new Store(config).init();
-  assert.equal((await initial.getProduct("claude-sonnet")).model, "claude-config-v1");
+  assert.equal((await initial.getProduct("claude-sonnet")).model, "anthropic/claude-sonnet-4.6");
 
   const updatedConfig = testConfig("product-model-sync");
   updatedConfig.providers.anthropic.model = "claude-config-v2";
   const synchronized = await new Store(updatedConfig).init();
-  assert.equal((await synchronized.getProduct("claude-sonnet")).model, "claude-config-v2");
+  assert.equal((await synchronized.getProduct("claude-sonnet")).model, "anthropic/claude-sonnet-4.6");
 
   await synchronized.updateProduct("claude-sonnet", { model: "claude-admin-choice" });
   const laterConfig = testConfig("product-model-sync");
@@ -197,7 +197,7 @@ test("Claude 与 OpenAI 双协议适配器使用正确接口并脱敏上游错�
         product: { provider: "openai", model: "force-auth-error" },
         messages,
       }),
-    (error) => error.status === 401 && /已脱敏/.test(error.message) && !/test-openai-secret/.test(error.message),
+    (error) => error.status === 401 && /\[redacted\]/.test(error.message) && !/test-openai-secret/.test(error.message),
   );
 });
 
@@ -269,8 +269,11 @@ test("Mini App、管理员和兼容网关端到端通过", async (context) => {
   assert.equal(completionResponse.status, 200);
   const completion = await completionResponse.json();
   assert.equal(completion.object, "chat.completion");
-  assert.match(completion.choices[0].message.content, /模拟回答/);
+  assert.match(completion.choices[0].message.content, /Preview response/);
   assert.ok(completion.billing.cost_micros_cny > 0);
+  assert.equal(completion.billing.unit, "credits");
+  assert.equal(completion.billing.cost_micros, completion.billing.cost_micros_cny);
+  assert.equal(completion.billing.balance_micros, completion.billing.balance_micros_cny);
 
   const adminResponse = await fetch(base + "/api/admin/overview", { headers });
   assert.equal(adminResponse.status, 200);
@@ -278,7 +281,7 @@ test("Mini App、管理员和兼容网关端到端通过", async (context) => {
   assert.equal(admin.metrics.users, 1);
   assert.equal(admin.channelIntegration.membership, "administrator");
   assert.equal(admin.channelIntegration.canPost, true);
-  assert.equal(admin.providerDiagnostics.length, 3);
+  assert.equal(admin.providerDiagnostics.length, 4);
   assert.equal(
     admin.providerDiagnostics.find((item) => item.provider === "openai").status,
     "not_tested",
@@ -345,7 +348,7 @@ test("频道未授权时返回可诊断状态并阻止自动发布", async (cont
     async call(method) {
       if (method === "getMe") return { id: 9001, username: "tele_api_relay_bot" };
       if (method === "getChatMember" || method === "sendMessage") {
-        throw new Error("Telegram " + method + " 失败：Bad Request: chat not found");
+        throw new Error("Telegram " + method + " failed: Bad Request: chat not found");
       }
       throw new Error("Unexpected Telegram method: " + method);
     },
@@ -374,7 +377,7 @@ test("频道未授权时返回可诊断状态并阻止自动发布", async (cont
   assert.equal(postResponse.status, 409);
   const body = await postResponse.json();
   assert.equal(body.code, "CHANNEL_BOT_NOT_ADMIN");
-  assert.match(body.error, /频道管理员/);
+  assert.match(body.error, /channel administrator/);
 });
 
 test("Webhook 仅接受正确 Secret Token 并把更新交给 Bot", async (context) => {
@@ -385,9 +388,14 @@ test("Webhook 仅接受正确 Secret Token 并把更新交给 Bot", async (conte
   config.telegramWebhookSecret = "test_webhook_secret_1234567890";
   const store = await new Store(config).init();
   const received = [];
+  let failNext = true;
   const fakeBot = {
-    receiveUpdate(update) {
+    async receiveUpdate(update) {
       received.push(update);
+      if (update.update_id === 3 && failNext) {
+        failNext = false;
+        throw new Error("transient bot failure");
+      }
     },
   };
   const app = await createPlatformServer({ config, store, bot: fakeBot });
@@ -416,6 +424,27 @@ test("Webhook 仅接受正确 Secret Token 并把更新交给 Bot", async (conte
   });
   assert.equal(acceptedResponse.status, 200);
   assert.deepEqual(received, [{ update_id: 2, message: { message_id: 9 } }]);
+
+  const retryBody = JSON.stringify({ update_id: 3, message: { message_id: 10 } });
+  const failedResponse = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Telegram-Bot-Api-Secret-Token": config.telegramWebhookSecret,
+    },
+    body: retryBody,
+  });
+  assert.equal(failedResponse.status, 500);
+  const retriedResponse = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Telegram-Bot-Api-Secret-Token": config.telegramWebhookSecret,
+    },
+    body: retryBody,
+  });
+  assert.equal(retriedResponse.status, 200, "failed update claims must be released for Telegram retry");
+  assert.equal(received.filter((update) => update.update_id === 3).length, 2);
 
   const getResponse = await fetch(url);
   assert.equal(getResponse.status, 405);

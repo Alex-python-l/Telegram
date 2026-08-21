@@ -1,8 +1,10 @@
 # Telegram API 中转站
 
+Mini App 访问链路、Telegram 身份验证、Webhook、当前服务器结构及标准发布/回滚流程，请参阅 [Mini App 访问与服务器部署操作文档](docs/MINI_APP_ACCESS_AND_DEPLOYMENT.md)。私聊 Topics 的启用、数据模型和验证方式见 [Telegram 私聊 Topics 支持说明](docs/TELEGRAM_PRIVATE_TOPICS.md)。
+
 一个基于 Telegram Bot、Telegram Mini App、Node.js 和 PostgreSQL 构建的多模型 API 中转与计费平台。
 
-它把 Telegram 作为用户入口和运营控制面，将 DeepSeek、Claude、OpenAI 等外部模型统一包装为可选择的产品，并提供用户余额、API Key、用量计费、Telegram Stars 充值、退款、后台管理和 OpenAI Chat Completions 兼容接口。
+它把 Telegram 作为用户入口和运营控制面，以 oFox 作为多模型主网关，并为原有 DeepSeek、Claude、OpenAI 三个产品保留直连回退。平台提供用户余额、API Key、用量计费、Telegram Stars 充值、退款、后台管理、受限 Agent 和兼容接口。
 
 > 当前项目已经从演示用 JSON Store 迁移到 PostgreSQL，生产环境使用 Telegram Webhook，不依赖 Long Polling 或临时隧道。
 
@@ -10,9 +12,11 @@
 
 ### Telegram Bot
 
-- `/start`、`/models`、`/balance`、`/topup`、`/console`、`/clear`、`/status` 命令。
-- 在 Bot 内选择 DeepSeek、Claude 或 OpenAI 产品并连续对话。
+- `/start`、`/models`、`/balance`、`/topup`、`/console`、`/docs`、`/clear`、`/help`、`/status` 命令。
+- 首页以模型目录、控制台、Developer Docs、API Key、余额、新对话和语言入口组织，不再堆叠模型按钮。
+- Bot 通过安全 Agent 循环进行文字对话；Agent 只允许日期时间和可注入的网页搜索工具，不具备文件、Shell 或视频工具。
 - 对话上下文持久化到 PostgreSQL，服务重启后不会因内存清空而立即丢失。
+- 支持 Telegram 私聊 Topics：回复会回到原 Topic，上下文按用户、模型和 Topic 隔离；All Messages 保持兼容。
 - 使用 Telegram Stars 创建充值订单，并在收到合法 `successful_payment` 后入账。
 - Webhook Secret Token 验证和数据库级 Update 去重。
 
@@ -21,27 +25,64 @@
 - 用户首页、余额、产品选择、API Key、用量与账单视图。
 - Telegram Init Data HMAC 身份验证。
 - 管理员控制台：运营指标、用户调账、产品开关、模型和零售价设置、供应商连通测试、频道内容发布。
-- Mini App 支持简体中文、英语、日语和俄语；默认遵循 Telegram 用户语言与设备语言，也可在顶部手动选择并在本机持久保存。
+- Mini App 支持英语、简体中文、日语和俄语；首次默认英语，不提供“跟随系统”，可手动选择并同步到用户数据库。
+- 支持模型搜索、分类和横向滚动选择；视频与其他 API-only 模型会展示，但不能设为 Bot 聊天模型。
 - 字体栈随当前界面语言和设备系统字体自动切换。
+- 同一 Mini App 内提供移动端优先的 Developer Docs，覆盖平台真实实现的文字、Agent 与视频接口，并根据启用产品动态展示模型目录。
+- 普通浏览器默认进入匿名 Docs，只能读取公开文档；Key、Usage、Account 和付费 Playground 必须通过 Telegram `initData` 验证。
+- Telegram 登录用户可在 Docs 内创建 Key、查看 Usage，并通过受保护的 Playground 发起按现有资金规则计费的文字请求。
 
 ### API 中转网关
 
 - `GET /v1/models`
 - `POST /v1/chat/completions`
+- `POST /v1/agent/chat/completions`
+- `GET /v1/videos/models`
+- `POST /v1/videos`
+- `GET /v1/videos/:id`
+- `DELETE /v1/videos/:id`
 - 使用平台签发的 `relay_...` API Key，通过 `Authorization: Bearer <key>` 认证。
 - API Key 明文仅在创建时返回一次，数据库只保存 SHA-256 摘要、前缀和末四位。
-- 支持 DeepSeek Chat Completions、Claude Messages，以及 OpenAI Responses / Chat Completions 两种上游协议。
+- oFox 模型目录会同步到 PostgreSQL，但只启用管理员精选集合；当前包含文字模型和 Seedance/Wan 视频模型。
+- 原三个文字产品优先走 oFox，遇到可回退错误时使用原 DeepSeek、Claude、OpenAI Key。
+- Seedance 等视频模型仅允许 `relay_...` API Key 调用，不开放 Bot 内调用；任务采用异步创建、查询和取消。
+- 视频任务必须提供 1～128 个可见 ASCII 字符的 `Idempotency-Key`，安全重试时复用同一个值。
+- 进程内对账器会周期查询未完成任务，即使未配置 oFox Webhook、客户端也不轮询，终态仍会自动结算。
+
+文字 Agent 调用示例：
+
+```bash
+curl https://your-domain.example/v1/agent/chat/completions \
+  -H "Authorization: Bearer relay_xxx" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"deepseek-v4-flash","messages":[{"role":"user","content":"What time is it in Shanghai?"}]}'
+```
+
+视频创建必须携带幂等键；网络重试时复用同一个值：
+
+```bash
+curl https://your-domain.example/v1/videos \
+  -H "Authorization: Bearer relay_xxx" \
+  -H "Idempotency-Key: my-video-order-001" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"bytedance/seedance-2.0-mini","prompt":"A blue bird flying over Shanghai","duration":5,"resolution":"720p","aspect_ratio":"16:9"}'
+```
+
+创建返回 `202` 和本地任务 ID。客户端随后调用 `GET /v1/videos/:id`；平台会查询上游状态并在终态完成一次性结算。
 
 ### 资金与计费安全
 
+- 面向用户的余额与价格统一显示为平台 `Service credits`，不再把余额描述成人民币或美元；`1 credit = 1,000,000` 个内部微单位。
+- 现有数据库金额保持不变。公开 API 新字段使用 `unit: "credits"`、`cost_micros`、`balance_micros` 和每百万 Token 的通用价格字段；旧的 `*_cny` 字段暂时保留为兼容别名。
 - PostgreSQL 行锁和事务保证支付、扣费、调账与退款的一致性。
 - 同一 Telegram 交易 ID 并发提交只会入账一次。
 - 支付会验证用户、套餐、币种、Stars 金额、订单载荷和非空交易 ID。
-- 扣费采用“最低费用预留 → 上游请求 → 实际费用结算”。
-- 上游失败释放预留，不产生净扣款。
-- 实际费用超过余额时保留完整成本并形成可审计负余额，后续充值先填平欠款。
+- 文字与 Agent 请求会按输入上界、最大输出和 Agent 费用上限足额预授权；余额不足时在调用上游前拒绝。
+- 成功后按实际 Token 结算并退回未使用预留；上游失败若已返回用量则按实际用量记为失败消费，否则全额释放。
+- 结算不会把用户余额扣成负数；预授权、结算和释放都写入可审计账本并保持幂等。
 - Telegram Stars 退款具有 `pending / failed / completed` 状态、幂等保护和独立退款流水。
 - 余额可通过账本不变量审计：用户余额必须等于全部余额流水之和。
+- 视频任务按目录价格预留 120%，成功时按 oFox 实际美元成本结算，失败、取消或过期会幂等释放预留。
 
 ## 架构
 
@@ -62,10 +103,12 @@ Telegram 用户
    ├── 鉴权、产品、计费与退款服务
    └── Provider Gateway
             │
-      ┌─────┴─────────────┐
-      ▼                   ▼
- PostgreSQL 16       外部模型 API
- 业务数据与账本      DeepSeek / Claude / OpenAI
+      ┌─────┴────────────────────┐
+      ▼                          ▼
+ PostgreSQL 16              oFox 多模型网关
+ 业务数据与资金账本          ├── 文字 / Agent
+ 视频任务与模型目录          ├── Seedance / Wan 视频
+                             └── 原三供应商直连回退
 ```
 
 生产环境由 Docker Compose 管理应用和独立 PostgreSQL 16 容器。数据库端口不映射到公网；应用只监听服务器回环地址，由现有 Nginx 提供 HTTPS 入口。
@@ -93,7 +136,12 @@ Telegram 用户
 │   ├── postgres-store.mjs             # 正式 PostgreSQL 数据层
 │   ├── store.mjs                      # 本地 JSON 开发后端
 │   ├── i18n.mjs                       # 语言检测、用户偏好与日语/俄语资源
-│   ├── providers.mjs                  # 外部模型协议适配
+│   ├── docs-content.mjs               # 四语 Developer Docs 与实际接口示例
+│   ├── ofox-client.mjs                # oFox 文字、Responses、视频客户端
+│   ├── agent-runner.mjs               # 限步、限费和安全工具循环
+│   ├── catalog.mjs                    # 精选目录与零售价格换算
+│   ├── video-service.mjs              # 视频预留、轮询、回调与结算
+│   ├── providers.mjs                  # oFox 优先与原三模型回退
 │   ├── telegram-auth.mjs              # Mini App 签名验证
 │   └── telegram-client.mjs            # Bot API 客户端
 ├── migrations/                        # PostgreSQL 迁移
@@ -116,6 +164,14 @@ npm start
 
 默认监听 `http://127.0.0.1:4173`。未配置 `DATABASE_URL` 时会使用 JSON Store，这只适合本地开发和基础回归。
 
+只查看 Mini App 外壳、不连接 Telegram 或真实上游时：
+
+```bash
+npm run preview
+```
+
+预览默认位于 `http://127.0.0.1:4199`，使用模拟产品与用量数据，不读取真实 API Key。
+
 需要至少配置：
 
 ```dotenv
@@ -128,6 +184,27 @@ TELEGRAM_WEBHOOK_SECRET=replace_with_long_random_secret
 ```
 
 外部模型配置示例见 [.env.example](.env.example)。不要把真实密钥写进该示例文件。
+
+核心 oFox 配置：
+
+```dotenv
+OFOX_API_KEY=replace_with_ofox_key
+OFOX_BASE_URL=https://api.ofox.ai/v1
+OFOX_USD_CNY=7.2
+TEXT_PRICE_MARKUP=1.25
+MEDIA_PRICE_MARKUP=1.30
+VIDEO_RESERVE_MULTIPLIER=1.20
+VIDEO_RECONCILE_INTERVAL_MS=30000
+VIDEO_RECONCILE_STALE_MS=15000
+VIDEO_RECONCILE_BATCH_SIZE=50
+VIDEO_RECONCILE_REQUEST_GAP_MS=250
+AGENT_MAX_STEPS=6
+AGENT_MAX_COST_USD=0.25
+```
+
+`OFOX_WEBHOOK_SECRET` 只有在相同 Secret 已配置到 oFox 控制台时才启用。无论是否配置 Webhook，进程内对账器都会周期查询数据库中的 pending/processing 任务；请求间隔默认 250ms，避免超过 oFox 的查询速率限制。将 `VIDEO_RECONCILE_INTERVAL_MS` 设为 `0` 可关闭内置对账器，但只应在已有外部对账任务时使用。
+
+视频创建若发生超时、网络中断、上游 5xx 或成功响应缺少任务 ID，平台无法安全判断上游是否已经受理。此时接口返回 `VIDEO_RECONCILIATION_PENDING` 和本地 `video_id`，保留资金预留并等待人工核查，不会自动退款或重复提交；确定性的 4xx 创建失败仍会立即释放预留。
 
 ## Docker 与 PostgreSQL 部署
 
@@ -187,6 +264,9 @@ TEST_DATABASE_URL=postgresql://user:password@host:5432/database \
 - 数据库写入中途失败的整体事务回滚。
 - 20 路并发退款、失败重试、重复退款与负余额规则。
 - 用户余额与余额账本总和一致。
+- 视频重复创建幂等、预留、成功结算、失败释放和终态重复回调。
+
+此外，离线测试还覆盖 Agent 最大步数与最大费用、工具白名单、幻觉工具拒绝、oFox 请求字段白名单、Secret 脱敏、完整请求超时及 Seedance 参数校验。
 
 供应商真实请求测试会产生少量费用，必须确认密钥和授权后再运行：
 
@@ -217,6 +297,9 @@ npm run smoke:openai
 ## 当前边界
 
 - `/v1/chat/completions` 当前只支持非流式响应。
+- 视频文件不由平台代理下载；完成响应返回 oFox 提供的结果 URL。
+- 视频 Webhook Secret 需要同时在 oFox 控制台配置；未配置时由进程内对账器使用鉴权查询接口刷新状态。
+- 无 upstream ID 的 `VIDEO_RECONCILIATION_PENDING` 任务无法自动定位上游任务，必须人工核查后再结算或退款。
 - JSON Store 仅作为本地开发后端，不提供生产级并发保证。
 - 退款接口已具备后端能力，实际生产操作应继续通过管理员鉴权和审计流程发起。
 - 计费单价是平台零售价，接入新供应商前需要根据其真实价格更新产品配置并重新进行连通测试。

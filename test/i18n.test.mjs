@@ -4,6 +4,7 @@ import {
   JA_MESSAGES,
   LANGUAGE_OPTIONS,
   RU_MESSAGES,
+  isLanguageLaunchRoute,
   normalizeLanguagePreference,
   normalizeLocale,
   resolveLocale,
@@ -25,16 +26,24 @@ test("manual preference wins over Telegram and browser locale", () => {
   }), "ja");
 });
 
-test("automatic mode prefers Telegram then browser and falls back to English", () => {
-  assert.equal(resolveLocale({ preference: "auto", telegramLocale: "ru", browserLocales: ["ja"] }), "ru");
-  assert.equal(resolveLocale({ preference: "auto", browserLocales: ["ja-JP", "en"] }), "ja");
+test("the first visit always defaults to English instead of device language", () => {
+  assert.equal(resolveLocale({ preference: "auto", telegramLocale: "ru", browserLocales: ["ja"] }), "en");
+  assert.equal(resolveLocale({ telegramLocale: "ja", browserLocales: ["zh-CN"] }), "en");
   assert.equal(resolveLocale({ preference: "auto", browserLocales: [] }), "en");
 });
 
-test("invalid stored preferences safely return to automatic mode", () => {
-  assert.equal(normalizeLanguagePreference("de"), "auto");
-  assert.equal(normalizeLanguagePreference("auto"), "auto");
-  assert.deepEqual(LANGUAGE_OPTIONS.map(({ value }) => value), ["auto", "zh-CN", "en", "ja", "ru"]);
+test("invalid stored preferences safely return to English", () => {
+  assert.equal(normalizeLanguagePreference("de"), "en");
+  assert.equal(normalizeLanguagePreference("auto"), "en");
+  assert.equal(normalizeLanguagePreference(null), "en");
+  assert.deepEqual(LANGUAGE_OPTIONS.map(({ value }) => value), ["en", "zh-CN", "ja", "ru"]);
+});
+
+test("recognizes only the language launch route", () => {
+  assert.equal(isLanguageLaunchRoute("language"), true);
+  assert.equal(isLanguageLaunchRoute(" Language "), true);
+  assert.equal(isLanguageLaunchRoute("models"), false);
+  assert.equal(isLanguageLaunchRoute(null), false);
 });
 
 test("Japanese and Russian catalogs include core user and billing flows", () => {
@@ -53,5 +62,27 @@ test("Japanese and Russian catalogs include core user and billing flows", () => 
     assert.ok(RU_MESSAGES[message], `missing Russian translation: ${message}`);
     assert.notEqual(JA_MESSAGES[message], message);
     assert.notEqual(RU_MESSAGES[message], message);
+  }
+});
+
+test("Japanese and Russian catalogs include the multi-model picker", () => {
+  const required = [
+    "多模型目录",
+    "搜索模型或提供商",
+    "精选",
+    "推理",
+    "快速",
+    "编程",
+    "长上下文",
+    "图像",
+    "视频",
+    "图像生成",
+    "视频生成",
+    "多模态输入",
+    "视频模型仅支持通过 API Key 调用，不能设为对话模型。",
+  ];
+  for (const message of required) {
+    assert.ok(JA_MESSAGES[message], `missing Japanese translation: ${message}`);
+    assert.ok(RU_MESSAGES[message], `missing Russian translation: ${message}`);
   }
 });
