@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en" class="i18n-pending">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#08111f" />
+    <meta name="description" content="Tele API Relay user and developer console" />
+    <style>.i18n-pending body{visibility:hidden}</style>
+    <noscript><style>.i18n-pending body{visibility:visible}</style></noscript>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%232d9df1'/%3E%3Cpath d='M49 14 13 28c-2.5 1-2.4 2.4-.4 3l9.2 2.9 3.5 10.9c.5 1.2.2 1.7 1.5 1.7 1 0 1.5-.5 2-1l4.4-4.3 9.3 6.8c1.7 1 2.9.5 3.4-1.6L52 17.7c.6-2.5-1-3.6-3-2.8Z' fill='white'/%3E%3C/svg%3E" />
+    <title>Tele API Relay</title>
+    <script src="https://telegram.org/js/telegram-web-app.js?63"></script>
+    <link rel="stylesheet" href="./styles.css?v=20260814-developer-docs-v4" />
+    <script type="module" src="./app.js?v=20260817-model-output-categories"></script>
+  </head>
+  <body>
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
+    <div class="app-shell">
+      <header class="topbar">
+        <button class="brand" type="button" data-page-link="home" aria-label="返回首页">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M20.7 3.6 3.9 10.1c-1.15.46-1.14 1.1-.2 1.39l4.3 1.34 1.65 5.1c.2.56.1.78.7.78.47 0 .68-.21.94-.46l2.08-2.03 4.32 3.19c.8.44 1.37.21 1.57-.74l2.84-13.39c.29-1.17-.45-1.7-1.4-1.32Z" /></svg>
+          </span>
+          <span><strong>Tele API</strong><small>AI MODEL RELAY</small></span>
+        </button>
+        <div class="top-actions">
+          <label class="language-control" aria-label="语言">
+            <span aria-hidden="true">文</span>
+            <select id="languageSelect" aria-label="语言">
+              <option value="en">English</option>
+              <option value="zh-CN">简体中文</option>
+              <option value="ja">日本語</option>
+              <option value="ru">Русский</option>
+            </select>
+          </label>
+          <span class="status-chip" id="serviceStatus"><i></i>服务在线</span>
+          <span class="avatar" id="avatar">T</span>
+        </div>
+      </header>
+
+      <main>
+        <section class="page docs-page" data-page="docs">
+          <div id="docsRoot" aria-live="polite">
+            <div class="docs-skeleton"><span></span><span></span><span></span></div>
+          </div>
+        </section>
+
+        <section class="page active" data-page="home">
+          <div class="hero-copy">
+            <p class="eyebrow">控制台概览</p>
+            <h1 id="greeting">欢迎回来</h1>
+            <p>一个账户，连接多家领先 AI。</p>
+          </div>
+
+          <article class="balance-card">
+            <div class="balance-head">
+              <div><span>可用服务余额</span><strong id="balance">0.00</strong></div>
+              <span class="balance-badge">Service credits</span>
+            </div>
+            <div class="balance-actions">
+              <button class="button light" type="button" data-page-link="account">充值余额</button>
+              <button class="button glass" type="button" data-action="create-key">创建 API Key</button>
+            </div>
+          </article>
+
+          <div class="metric-grid">
+            <article class="metric"><span>本月调用</span><strong id="metricCalls">0</strong><small>requests</small></article>
+            <article class="metric"><span>Token 用量</span><strong id="metricTokens">0</strong><small>input + output</small></article>
+            <article class="metric"><span>本月消费</span><strong id="metricSpend">0.00</strong><small>service credits</small></article>
+          </div>
+
+          <section class="section-block model-catalog" id="modelCatalog" tabindex="-1">
+            <div class="section-title model-catalog-title"><div><p class="eyebrow">多模型目录</p><h2>查找最适合当前任务的模型</h2></div><span>点击即可切换</span></div>
+            <label class="model-search">
+              <span aria-hidden="true">⌕</span>
+              <input id="modelSearch" type="search" autocomplete="off" placeholder="搜索模型或提供商" aria-label="搜索模型或提供商" />
+            </label>
+            <div class="model-categories" id="modelCategories" role="group" aria-label="模型分类"></div>
+            <div class="product-grid" id="productGrid"></div>
+          </section>
+
+          <section class="section-block">
+            <div class="section-title"><div><p class="eyebrow">最近活动</p><h2>调用记录</h2></div><button class="link-button" data-page-link="usage">全部用量</button></div>
+            <div class="activity-list" id="recentUsage"></div>
+          </section>
+        </section>
+
+        <section class="page" data-page="keys">
+          <div class="page-heading"><div><p class="eyebrow">开发者中心</p><h1>API 密钥</h1></div><button class="button compact" data-action="create-key">新建密钥</button></div>
+          <div class="info-card warning"><strong>密钥只显示一次</strong><p>请在创建后立即复制并安全保存。服务器只存储不可逆哈希。</p></div>
+          <section class="section-block"><div class="key-list" id="keyList"></div></section>
+          <section class="section-block docs-card">
+            <p class="eyebrow">开发者文档</p><h2>API Reference</h2>
+            <div class="endpoint-row"><code id="gatewayEndpoint">/v1/chat/completions</code><button data-action="copy-endpoint">复制</button></div>
+            <button class="button secondary full docs-open-button" data-page-link="docs">查看完整文档</button>
+          </section>
+        </section>
+
+        <section class="page" data-page="usage">
+          <div class="page-heading"><div><p class="eyebrow">可观测性</p><h1>用量与账单</h1></div></div>
+          <div class="metric-grid usage-metrics">
+            <article class="metric"><span>输入 Token</span><strong id="usageInput">0</strong></article>
+            <article class="metric"><span>输出 Token</span><strong id="usageOutput">0</strong></article>
+            <article class="metric"><span>累计消费</span><strong id="usageSpend">0.00 credits</strong></article>
+          </div>
+          <section class="section-block"><div class="section-title"><div><p class="eyebrow">明细</p><h2>最近 20 次调用</h2></div></div><div class="usage-list" id="usageList"></div></section>
+          <section class="section-block"><div class="section-title"><div><p class="eyebrow">资金</p><h2>余额流水</h2></div></div><div class="ledger-list" id="ledgerList"></div></section>
+        </section>
+
+        <section class="page" data-page="account">
+          <div class="page-heading"><div><p class="eyebrow">账户中心</p><h1>充值与服务</h1></div></div>
+          <section class="section-block recharge-block">
+            <div class="section-title"><div><p class="eyebrow">Telegram Stars</p><h2>充值服务额度</h2></div></div>
+            <p class="section-note">选择套餐后在 Telegram 内完成支付，到账通知和余额更新均自动完成。</p>
+            <div class="pack-grid" id="packGrid"></div>
+          </section>
+          <section class="section-block profile-card">
+            <div class="profile-line"><span class="avatar large" id="profileAvatar">T</span><div><strong id="profileName">Telegram 用户</strong><small id="profileUsername">未设置用户名</small></div><span class="role-pill" id="rolePill">USER</span></div>
+            <div class="profile-actions">
+              <a class="button secondary" id="botLink" href="https://t.me/tele_api_relay_bot">打开机器人</a>
+              <a class="button secondary" id="channelLink" href="#">官方频道</a>
+            </div>
+          </section>
+          <div class="info-card"><strong>计费说明</strong><p>平台根据供应商返回的输入/输出 Token 计费，每个产品的零售价由管理员在控制台配置。余额不足时 Bot 会提示充值。</p></div>
+        </section>
+
+        <section class="page" data-page="admin" id="adminPage">
+          <div class="page-heading"><div><p class="eyebrow">运营后台</p><h1>管理控制台</h1></div><button class="button compact" data-action="refresh-admin">刷新</button></div>
+          <div class="metric-grid admin-metrics">
+            <article class="metric"><span>用户数</span><strong id="adminUsers">0</strong></article>
+            <article class="metric"><span>总调用</span><strong id="adminCalls">0</strong></article>
+            <article class="metric"><span>服务收入</span><strong id="adminRevenue">0.00 credits</strong></article>
+            <article class="metric"><span>Stars</span><strong id="adminStars">0</strong></article>
+          </div>
+          <section class="section-block">
+            <div class="section-title"><div><p class="eyebrow">运行状态</p><h2>系统配置</h2></div></div>
+            <div class="config-grid" id="configGrid"></div>
+          </section>
+          <section class="section-block">
+            <div class="section-title"><div><p class="eyebrow">商品管理</p><h2>模型、定价与开关</h2></div></div>
+            <div class="admin-products" id="adminProducts"></div>
+          </section>
+          <section class="section-block">
+            <div class="section-title"><div><p class="eyebrow">用户管理</p><h2>账户与余额</h2></div></div>
+            <div class="admin-users" id="adminUserList"></div>
+          </section>
+          <section class="section-block">
+            <div class="section-title"><div><p class="eyebrow">频道运营</p><h2>发布宣传</h2></div></div>
+            <div class="channel-status" id="channelIntegrationStatus">
+              <i></i><span><strong>正在检查频道权限</strong><small>请稍候…</small></span>
+            </div>
+            <textarea id="channelPost" rows="6">🚀 Tele API Relay is now live
+
+Access leading AI models through one Telegram bot. Manage models, usage, billing and API keys from the Mini App.</textarea>
+            <div class="channel-ops">
+              <button class="button full" id="publishChannelButton" data-action="publish-channel">发布到官方频道</button>
+              <button class="button secondary" data-action="copy-channel-post">复制宣传文案</button>
+              <a class="button secondary" id="addChannelBotLink" href="#">添加 Bot 管理员</a>
+              <a class="button secondary" id="manualChannelLink" href="#">打开频道手动发布</a>
+            </div>
+            <p class="form-hint" id="channelPostHint">需要先把 Bot 设置为频道管理员，并配置频道 Chat ID。</p>
+          </section>
+        </section>
+      </main>
+
+      <nav class="bottom-nav" aria-label="主导航">
+        <button class="nav-item active" data-page-link="home"><span>⌂</span><small>首页</small></button>
+        <button class="nav-item" data-page-link="docs"><span>⌗</span><small>文档</small></button>
+        <button class="nav-item" data-page-link="keys"><span>⌘</span><small>密钥</small></button>
+        <button class="nav-item" data-page-link="usage"><span>▥</span><small>用量</small></button>
+        <button class="nav-item" data-page-link="account"><span>◉</span><small>我的</small></button>
+        <button class="nav-item admin-nav" data-page-link="admin"><span>◆</span><small>管理</small></button>
+      </nav>
+    </div>
+
+    <div class="loading" id="loading"><span></span><p>正在连接 Tele API...</p></div>
+    <div class="modal-backdrop" id="secretModal" hidden>
+      <div class="modal"><p class="eyebrow">新密钥已创建</p><h2>请立即保存</h2><p>关闭后将无法再次查看完整密钥。</p><code id="newSecret"></code><div class="modal-actions"><button class="button secondary" data-action="close-secret">关闭</button><button class="button" data-action="copy-secret">复制密钥</button></div></div>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

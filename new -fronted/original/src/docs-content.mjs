@@ -1,0 +1,148 @@
+const COPY = {
+  en: {
+    eyebrow: "Developer documentation",
+    title: "Build with one clean API.",
+    intro: "Text, agents and async video generation through the Tele API Relay you already use in Telegram.",
+    publicMode: "Public documentation",
+    memberMode: "Telegram session verified",
+    openTelegram: "Open in Telegram",
+    createKey: "Create API key",
+    viewUsage: "View usage",
+    playground: "Playground",
+    apiBase: "API base",
+    authentication: "Authentication",
+    authValue: "Bearer API key",
+    billing: "Billing unit",
+    billingValue: "Service credits",
+    start: "Start here",
+    quickstart: "Quickstart",
+    quickstartBody: "Create a relay key once, then send it as a Bearer token. Keys are shown only once and cannot be recovered.",
+    copy: "Copy",
+    copied: "Copied",
+    models: "Models",
+    modelsBody: "The catalog is curated from the connected gateway. Text models work with Chat and Agent; video models are API-only.",
+    textModel: "Text",
+    videoModel: "Video",
+    apiOnly: "API only",
+    creditsPerM: "credits / 1M tokens",
+    variableVideoPrice: "usage-based Service credits",
+    endpoints: "API reference",
+    endpointsBody: "These are the endpoints implemented by Tele API Relay. Streaming is not supported yet.",
+    request: "Request",
+    response: "Response",
+    noBody: "No request body.",
+    authRequired: "Requires Authorization: Bearer relay_…",
+    idemRequired: "Also requires a unique Idempotency-Key header.",
+    billingTitle: "Credits and safety",
+    billingBody: "Balances and prices are platform Service credits. Text requests reserve enough credits before the upstream call and settle against actual token usage. Video requests reserve credits before creation and settle once the job reaches a terminal state.",
+    errorTitle: "Errors",
+    errorBody: "Errors return JSON with an English message and, when available, a stable code. A failed HTTP response should never be treated as a completed generation.",
+    errorCodes: "Common codes: INVALID_API_KEY · INSUFFICIENT_BALANCE · INVALID_MAX_TOKENS · INVALID_IDEMPOTENCY_KEY · VIDEO_MODEL_UNAVAILABLE · IDEMPOTENCY_CONFLICT · OFOX_UNAVAILABLE",
+    playgroundTitle: "Try a text model",
+    playgroundBody: "This uses your verified Telegram account and consumes Service credits. It does not reveal or reuse the plaintext of any saved API key.",
+    anonymousPlayground: "Playground is available only after opening this Mini App from the Telegram bot. Public browser visitors can read every guide without account access.",
+    model: "Model",
+    prompt: "Prompt",
+    promptPlaceholder: "Ask a short question…",
+    run: "Run paid request",
+    running: "Running…",
+    result: "Response",
+    usage: "Usage",
+    emptyResult: "The model response will appear here.",
+    keyCta: "Need a key?",
+    keyCtaBody: "Create it in this Mini App, copy it once, and keep it in a server-side secret store.",
+    goKeys: "Go to API keys",
+    navOverview: "Overview",
+    navModels: "Models",
+    navReference: "Reference",
+    navPlayground: "Playground",
+    sectionsLabel: "Documentation sections",
+    getModels: "List every enabled model and its public capabilities.",
+    chat: "OpenAI-compatible text completion. Send model, messages and optional max_tokens.",
+    agent: "Runs the selected text model with the relay's restricted Agent loop. Tools are limited and the run has step and cost ceilings.",
+    videoModels: "List enabled API-only video models and their accepted video attributes.",
+    createVideo: "Create an asynchronous video job. Reuse the same idempotency key when retrying the same business request.",
+    getVideo: "Read job status, progress, output URL and settled billing by local video ID.",
+    cancelVideo: "Request cancellation of a video job owned by the authenticated API key.",
+    footer: "Tele API Relay · One Mini App, one account, one API surface.",
+  },
+  "zh-CN": {
+    eyebrow: "开发者文档", title: "用一个清晰的 API 完成接入。", intro: "在你已经使用的 Telegram 产品中统一调用文字、Agent 与异步视频生成。",
+    publicMode: "公开文档", memberMode: "Telegram 身份已验证", openTelegram: "在 Telegram 打开", createKey: "创建 API Key", viewUsage: "查看用量", playground: "Playground",
+    apiBase: "API 地址", authentication: "认证方式", authValue: "Bearer API Key", billing: "计费单位", billingValue: "Service credits",
+    start: "从这里开始", quickstart: "快速开始", quickstartBody: "创建一次中转 Key，随后通过 Bearer Token 发送。完整 Key 只展示一次，无法找回。", copy: "复制", copied: "已复制",
+    models: "模型", modelsBody: "目录来自已连接网关的精选模型。文字模型支持 Chat 和 Agent，视频模型仅限 API。", textModel: "文字", videoModel: "视频", apiOnly: "仅 API", creditsPerM: "积分 / 百万 Token", variableVideoPrice: "按生成用量计算 Service credits",
+    endpoints: "接口参考", endpointsBody: "这里只记录 Tele API Relay 已经实现的接口。当前暂不支持流式输出。", request: "请求", response: "响应", noBody: "无需请求体。", authRequired: "需要 Authorization: Bearer relay_…", idemRequired: "还必须提供唯一的 Idempotency-Key 请求头。",
+    billingTitle: "积分与资金安全", billingBody: "余额与价格统一使用平台 Service credits。文字请求会在调用上游前预留足够积分，并按实际 Token 结算；视频请求在创建前预留积分，在任务进入终态后一次结算。",
+    errorTitle: "错误", errorBody: "错误以 JSON 返回英文消息，并在可用时返回稳定错误码。任何失败的 HTTP 响应都不应被当成已完成的生成。", errorCodes: "常见错误码：INVALID_API_KEY · INSUFFICIENT_BALANCE · INVALID_MAX_TOKENS · INVALID_IDEMPOTENCY_KEY · VIDEO_MODEL_UNAVAILABLE · IDEMPOTENCY_CONFLICT · OFOX_UNAVAILABLE",
+    playgroundTitle: "试用文字模型", playgroundBody: "这里使用已验证的 Telegram 账户并消耗 Service credits，不会读取或复用任何已保存 API Key 的明文。", anonymousPlayground: "只有从 Telegram Bot 打开 Mini App 后才能使用 Playground。普通浏览器可以阅读全部文档，但不能访问账户。",
+    model: "模型", prompt: "提示词", promptPlaceholder: "输入一个简短问题…", run: "执行付费请求", running: "请求中…", result: "响应", usage: "用量", emptyResult: "模型响应会显示在这里。",
+    keyCta: "需要 API Key？", keyCtaBody: "在 Mini App 内创建、立即复制，并保存在服务端密钥管理环境中。", goKeys: "前往 API Keys",
+    navOverview: "概览", navModels: "模型", navReference: "接口", navPlayground: "试用", sectionsLabel: "文档章节",
+    getModels: "列出全部已启用模型及公开能力。", chat: "兼容 OpenAI 的文字对话接口，发送 model、messages 和可选 max_tokens。", agent: "通过受限 Agent 循环运行文字模型，工具、步骤和费用均有上限。", videoModels: "列出已启用的视频模型及其视频参数。", createVideo: "创建异步视频任务。同一业务请求重试时必须复用相同幂等键。", getVideo: "通过本地视频 ID 查询状态、进度、输出地址和结算信息。", cancelVideo: "取消属于当前 API Key 的视频任务。",
+    footer: "Tele API Relay · 一个 Mini App、一个账户、一套 API。",
+  },
+  ja: {
+    eyebrow: "開発者ドキュメント", title: "ひとつの明快な API で構築。", intro: "Telegram で使っている Tele API Relay から、テキスト、Agent、非同期動画生成を統一して利用できます。",
+    publicMode: "公開ドキュメント", memberMode: "Telegram セッション確認済み", openTelegram: "Telegram で開く", createKey: "API キーを作成", viewUsage: "使用量を見る", playground: "Playground",
+    apiBase: "API ベース", authentication: "認証", authValue: "Bearer API キー", billing: "課金単位", billingValue: "Service credits",
+    start: "はじめに", quickstart: "クイックスタート", quickstartBody: "中継キーを一度作成し、Bearer Token として送信します。完全なキーは一度だけ表示され、復元できません。", copy: "コピー", copied: "コピー済み",
+    models: "モデル", modelsBody: "接続ゲートウェイから選定したカタログです。テキストモデルは Chat と Agent、動画モデルは API 専用です。", textModel: "テキスト", videoModel: "動画", apiOnly: "API 専用", creditsPerM: "クレジット / 100万トークン", variableVideoPrice: "生成量ベースの Service credits",
+    endpoints: "API リファレンス", endpointsBody: "Tele API Relay が実装しているエンドポイントだけを掲載します。ストリーミングは現在未対応です。", request: "リクエスト", response: "レスポンス", noBody: "リクエスト本文は不要です。", authRequired: "Authorization: Bearer relay_… が必要です。", idemRequired: "一意な Idempotency-Key ヘッダーも必要です。",
+    billingTitle: "クレジットと安全性", billingBody: "残高と価格はサービスクレジットで表示されます。テキストは上流呼び出し前に予約し、実トークンで精算します。動画は作成前に予約し、終端状態で一度だけ精算します。",
+    errorTitle: "エラー", errorBody: "エラーは英語メッセージと、利用可能な場合は安定したコードを JSON で返します。失敗した HTTP 応答を完了済み生成として扱わないでください。", errorCodes: "主なコード：INVALID_API_KEY · INSUFFICIENT_BALANCE · INVALID_MAX_TOKENS · INVALID_IDEMPOTENCY_KEY · VIDEO_MODEL_UNAVAILABLE · IDEMPOTENCY_CONFLICT · OFOX_UNAVAILABLE",
+    playgroundTitle: "テキストモデルを試す", playgroundBody: "確認済み Telegram アカウントを使用し、サービスクレジットを消費します。保存済み API キーの平文は利用しません。", anonymousPlayground: "Playground は Telegram Bot から Mini App を開いた場合のみ利用できます。通常ブラウザでは全ガイドを読めますが、アカウントにはアクセスできません。",
+    model: "モデル", prompt: "プロンプト", promptPlaceholder: "短い質問を入力…", run: "有料リクエストを実行", running: "実行中…", result: "レスポンス", usage: "使用量", emptyResult: "モデルの応答がここに表示されます。",
+    keyCta: "API キーが必要ですか？", keyCtaBody: "Mini App で作成してすぐにコピーし、サーバー側のシークレットストアに保存してください。", goKeys: "API キーへ",
+    navOverview: "概要", navModels: "モデル", navReference: "リファレンス", navPlayground: "試す", sectionsLabel: "ドキュメントのセクション",
+    getModels: "有効なモデルと公開機能を一覧表示します。", chat: "OpenAI 互換テキスト補完。model、messages、任意の max_tokens を送信します。", agent: "制限付き Agent ループでテキストモデルを実行します。ツール、ステップ、費用に上限があります。", videoModels: "有効な API 専用動画モデルと属性を一覧表示します。", createVideo: "非同期動画ジョブを作成します。同じ業務リクエストの再試行では同じ冪等キーを再利用します。", getVideo: "ローカル動画 ID で状態、進捗、出力 URL、課金を取得します。", cancelVideo: "認証済み API キーが所有する動画ジョブをキャンセルします。",
+    footer: "Tele API Relay · ひとつの Mini App、アカウント、API。",
+  },
+  ru: {
+    eyebrow: "Документация разработчика", title: "Создавайте через один понятный API.", intro: "Текст, агенты и асинхронная генерация видео через Tele API Relay, которым вы уже пользуетесь в Telegram.",
+    publicMode: "Публичная документация", memberMode: "Сессия Telegram подтверждена", openTelegram: "Открыть в Telegram", createKey: "Создать API-ключ", viewUsage: "Посмотреть расход", playground: "Playground",
+    apiBase: "Базовый API", authentication: "Авторизация", authValue: "Bearer API-ключ", billing: "Единица оплаты", billingValue: "Service credits",
+    start: "Начало", quickstart: "Быстрый старт", quickstartBody: "Создайте relay-ключ один раз и передавайте его как Bearer Token. Полный ключ показывается один раз и не восстанавливается.", copy: "Копировать", copied: "Скопировано",
+    models: "Модели", modelsBody: "Каталог отобран из подключённого шлюза. Текстовые модели работают с Chat и Agent, видео доступны только через API.", textModel: "Текст", videoModel: "Видео", apiOnly: "Только API", creditsPerM: "кредитов / 1 млн токенов", variableVideoPrice: "Service credits по объёму генерации",
+    endpoints: "Справочник API", endpointsBody: "Здесь перечислены только реализованные Tele API Relay методы. Потоковая выдача пока не поддерживается.", request: "Запрос", response: "Ответ", noBody: "Тело запроса не требуется.", authRequired: "Требуется Authorization: Bearer relay_…", idemRequired: "Также нужен уникальный заголовок Idempotency-Key.",
+    billingTitle: "Кредиты и безопасность", billingBody: "Баланс и цены указаны в сервисных кредитах. Текстовые запросы резервируют сумму до вызова провайдера и рассчитываются по фактическим токенам. Видео резервирует кредиты перед созданием и рассчитывается один раз в конечном статусе.",
+    errorTitle: "Ошибки", errorBody: "Ошибки возвращают JSON с английским сообщением и, если возможно, стабильным кодом. Не считайте неуспешный HTTP-ответ завершённой генерацией.", errorCodes: "Частые коды: INVALID_API_KEY · INSUFFICIENT_BALANCE · INVALID_MAX_TOKENS · INVALID_IDEMPOTENCY_KEY · VIDEO_MODEL_UNAVAILABLE · IDEMPOTENCY_CONFLICT · OFOX_UNAVAILABLE",
+    playgroundTitle: "Попробовать текстовую модель", playgroundBody: "Использует подтверждённый аккаунт Telegram и расходует сервисные кредиты. Открытый текст сохранённых API-ключей не читается.", anonymousPlayground: "Playground доступен только после открытия Mini App из Telegram-бота. В обычном браузере можно читать все руководства без доступа к аккаунту.",
+    model: "Модель", prompt: "Запрос", promptPlaceholder: "Введите короткий вопрос…", run: "Выполнить платный запрос", running: "Выполняется…", result: "Ответ", usage: "Расход", emptyResult: "Ответ модели появится здесь.",
+    keyCta: "Нужен API-ключ?", keyCtaBody: "Создайте его в Mini App, сразу скопируйте и храните в серверном хранилище секретов.", goKeys: "К API-ключам",
+    navOverview: "Обзор", navModels: "Модели", navReference: "Справочник", navPlayground: "Попробовать", sectionsLabel: "Разделы документации",
+    getModels: "Список включённых моделей и их публичных возможностей.", chat: "OpenAI-совместимый текстовый ответ: model, messages и необязательный max_tokens.", agent: "Текстовая модель с ограниченным циклом Agent. Инструменты, шаги и стоимость ограничены.", videoModels: "Список включённых API-видеомоделей и их атрибутов.", createVideo: "Создание асинхронной видеозадачи. При повторе того же запроса используйте прежний ключ идемпотентности.", getVideo: "Статус, прогресс, URL результата и расчёт по локальному ID видео.", cancelVideo: "Отмена видеозадачи, принадлежащей авторизованному API-ключу.",
+    footer: "Tele API Relay · Одно Mini App, один аккаунт, один API.",
+  },
+};
+
+export const DOC_ENDPOINTS = Object.freeze([
+  { id: "models", method: "GET", path: "/models", copyKey: "getModels", body: null },
+  { id: "chat", method: "POST", path: "/chat/completions", copyKey: "chat", body: { model: "deepseek-v4-flash", messages: [{ role: "user", content: "Hello" }], max_tokens: 800 } },
+  { id: "agent", method: "POST", path: "/agent/chat/completions", copyKey: "agent", body: { model: "deepseek-v4-flash", messages: [{ role: "user", content: "What time is it in Shanghai?" }], max_tokens: 800 } },
+  { id: "video-models", method: "GET", path: "/videos/models", copyKey: "videoModels", body: null },
+  { id: "create-video", method: "POST", path: "/videos", copyKey: "createVideo", idempotent: true, body: { model: "bytedance/seedance-2.0-mini", prompt: "A blue bird flying through a clear sky", duration: 5, resolution: "720p", aspect_ratio: "16:9" } },
+  { id: "get-video", method: "GET", path: "/videos/{video_id}", copyKey: "getVideo", body: null },
+  { id: "cancel-video", method: "DELETE", path: "/videos/{video_id}", copyKey: "cancelVideo", body: null },
+]);
+
+export function docsCopy(locale) {
+  return COPY[locale] || COPY.en;
+}
+
+export function curlSample(apiBase, endpoint) {
+  const lines = [
+    `curl -X ${endpoint.method} ${apiBase}${endpoint.path} \\`,
+    '  -H "Authorization: Bearer relay_your_key"' + (endpoint.body || endpoint.idempotent ? " \\" : ""),
+  ];
+  if (endpoint.idempotent) lines.push('  -H "Idempotency-Key: video-order-001" \\');
+  if (endpoint.body) {
+    lines.push('  -H "Content-Type: application/json" \\');
+    lines.push(`  -d '${JSON.stringify(endpoint.body)}'`);
+  }
+  return lines.join("\n");
+}
+
+export function quickstartSample(apiBase) {
+  return curlSample(apiBase, DOC_ENDPOINTS.find((endpoint) => endpoint.id === "chat"));
+}

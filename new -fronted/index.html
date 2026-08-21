@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f5f5f7" />
+    <meta
+      name="description"
+      content="A standalone Apple-inspired frontend concept for Tele API Relay"
+    />
+    <title>Tele API Relay — Frontend concept</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%231d1d1f'/%3E%3Cpath d='M49 14 13 28c-2.5 1-2.4 2.4-.4 3l9.2 2.9 3.5 10.9c.5 1.2.2 1.7 1.5 1.7 1 0 1.5-.5 2-1l4.4-4.3 9.3 6.8c1.7 1 2.9.5 3.4-1.6L52 17.7c.6-2.5-1-3.6-3-2.8Z' fill='white'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <svg class="symbol-library" aria-hidden="true">
+      <symbol id="icon-home" viewBox="0 0 24 24">
+        <path d="M3.5 10.7 12 3.8l8.5 6.9v8.1a1.7 1.7 0 0 1-1.7 1.7H5.2a1.7 1.7 0 0 1-1.7-1.7Z" />
+        <path d="M9 20.5v-6.3h6v6.3" />
+      </symbol>
+      <symbol id="icon-models" viewBox="0 0 24 24">
+        <path d="M7.8 4.3h8.4l4.2 7.7-4.2 7.7H7.8L3.6 12Z" />
+        <path d="m8.3 12 2.2 2.3 5.2-5.1" />
+      </symbol>
+      <symbol id="icon-account" viewBox="0 0 24 24">
+        <circle cx="12" cy="8" r="3.7" />
+        <path d="M4.8 20c.8-3.6 3.2-5.4 7.2-5.4s6.4 1.8 7.2 5.4" />
+      </symbol>
+      <symbol id="icon-plus" viewBox="0 0 24 24">
+        <path d="M12 5v14M5 12h14" />
+      </symbol>
+      <symbol id="icon-chevron" viewBox="0 0 24 24">
+        <path d="m9 5 7 7-7 7" />
+      </symbol>
+      <symbol id="icon-search" viewBox="0 0 24 24">
+        <circle cx="10.5" cy="10.5" r="6.5" />
+        <path d="m15.6 15.6 4.2 4.2" />
+      </symbol>
+      <symbol id="icon-check" viewBox="0 0 24 24">
+        <path d="m5 12.5 4.2 4.2L19 7" />
+      </symbol>
+      <symbol id="icon-key" viewBox="0 0 24 24">
+        <circle cx="8.2" cy="12" r="4.2" />
+        <path d="M12.4 12H21m-3 0v3m-3-3v2" />
+      </symbol>
+      <symbol id="icon-card" viewBox="0 0 24 24">
+        <rect x="2.8" y="5" width="18.4" height="14" rx="2.5" />
+        <path d="M3 9.2h18" />
+      </symbol>
+      <symbol id="icon-book" viewBox="0 0 24 24">
+        <path d="M4 5.3A3.3 3.3 0 0 1 7.3 2H11v17H7.3A3.3 3.3 0 0 0 4 22Z" />
+        <path d="M20 5.3A3.3 3.3 0 0 0 16.7 2H13v17h3.7A3.3 3.3 0 0 1 20 22Z" />
+      </symbol>
+      <symbol id="icon-moon" viewBox="0 0 24 24">
+        <path d="M20.2 15.5A8.6 8.6 0 0 1 8.5 3.8 8.7 8.7 0 1 0 20.2 15.5Z" />
+      </symbol>
+      <symbol id="icon-globe" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3.4 12h17.2M12 3c2.4 2.5 3.6 5.5 3.6 9S14.4 18.5 12 21M12 3C9.6 5.5 8.4 8.5 8.4 12S9.6 18.5 12 21" />
+      </symbol>
+      <symbol id="icon-shield" viewBox="0 0 24 24">
+        <path d="M12 2.5 20 6v5.8c0 5.1-2.7 8.4-8 9.7-5.3-1.3-8-4.6-8-9.7V6Z" />
+        <path d="m8.7 12.1 2.1 2.1 4.7-4.8" />
+      </symbol>
+    </svg>
+
+    <div class="app-frame">
+      <aside class="sidebar" aria-label="Primary navigation">
+        <button class="brand-button" type="button" data-route="overview" aria-label="Tele API home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M20.7 3.6 3.9 10.1c-1.15.46-1.14 1.1-.2 1.39l4.3 1.34 1.65 5.1c.2.56.1.78.7.78.47 0 .68-.21.94-.46l2.08-2.03 4.32 3.19c.8.44 1.37.21 1.57-.74l2.84-13.39c.29-1.17-.45-1.7-1.4-1.32Z" /></svg>
+          </span>
+          <span class="brand-copy"><strong>Tele API</strong><small>Relay</small></span>
+        </button>
+
+        <nav class="side-nav">
+          <button class="side-nav-item is-active" type="button" data-route="overview">
+            <svg><use href="#icon-home" /></svg><span>Overview</span>
+          </button>
+          <button class="side-nav-item" type="button" data-route="models">
+            <svg><use href="#icon-models" /></svg><span>Models</span>
+          </button>
+          <button class="side-nav-item" type="button" data-route="account">
+            <svg><use href="#icon-account" /></svg><span>Account</span>
+          </button>
+        </nav>
+
+        <div class="preview-note">
+          <span class="preview-dot"></span>
+          <div><strong>Local preview</strong><small>No live services</small></div>
+        </div>
+      </aside>
+
+      <div class="workspace">
+        <header class="mobile-header">
+          <button class="brand-button" type="button" data-route="overview" aria-label="Tele API home">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M20.7 3.6 3.9 10.1c-1.15.46-1.14 1.1-.2 1.39l4.3 1.34 1.65 5.1c.2.56.1.78.7.78.47 0 .68-.21.94-.46l2.08-2.03 4.32 3.19c.8.44 1.37.21 1.57-.74l2.84-13.39c.29-1.17-.45-1.7-1.4-1.32Z" /></svg>
+            </span>
+            <span class="brand-copy"><strong>Tele API</strong><small>Local preview</small></span>
+          </button>
+          <button class="avatar-button" type="button" data-route="account" aria-label="Open account">
+            <span>AL</span>
+          </button>
+        </header>
+
+        <main class="main-content">
+          <section class="page is-active" data-page="overview" aria-labelledby="overview-title">
+            <header class="page-heading entrance entrance-one">
+              <div>
+                <p class="date-label" id="todayLabel">Friday, August 21</p>
+                <h1 id="overview-title"><span id="greeting">Good afternoon</span>, Alex.</h1>
+              </div>
+              <button class="avatar-button desktop-avatar" type="button" data-route="account" aria-label="Open account">
+                <span>AL</span>
+              </button>
+            </header>
+
+            <section class="balance-stage entrance entrance-two" aria-labelledby="balance-label">
+              <div class="balance-copy">
+                <p id="balance-label">Available balance</p>
+                <div class="balance-number"><strong>128.40</strong><span>Service credits</span></div>
+                <button class="primary-action" type="button" data-sheet="topup">
+                  <svg><use href="#icon-plus" /></svg>
+                  Top up
+                </button>
+              </div>
+              <div class="intelligence-orb" aria-hidden="true">
+                <span class="orb-core"></span>
+                <span class="orb-ring orb-ring-one"></span>
+                <span class="orb-ring orb-ring-two"></span>
+              </div>
+            </section>
+
+            <section class="current-model entrance entrance-three" aria-labelledby="current-model-heading">
+              <div class="section-heading">
+                <div><p class="section-kicker">Current model</p><h2 id="current-model-heading">Ready for your next request.</h2></div>
+                <button class="text-action" type="button" data-route="models">Change</button>
+              </div>
+              <button class="selected-model-row" type="button" data-route="models">
+                <span class="model-monogram" id="currentModelMark">D</span>
+                <span class="model-primary"><strong id="currentModelName">DeepSeek V4 Flash</strong><small id="currentModelMeta">DeepSeek · Fast reasoning</small></span>
+                <span class="availability"><i></i>Available</span>
+                <svg class="chevron"><use href="#icon-chevron" /></svg>
+              </button>
+            </section>
+
+            <section class="usage-summary entrance entrance-three" aria-labelledby="usage-heading">
+              <div class="section-heading">
+                <div><p class="section-kicker">This month</p><h2 id="usage-heading">Usage</h2></div>
+                <span class="usage-total">42.6 credits</span>
+              </div>
+              <div class="usage-track" aria-label="42 percent of the monthly preview budget used"><span></span></div>
+              <div class="usage-labels"><span>1.28M tokens</span><span>42% of preview limit</span></div>
+            </section>
+
+            <section class="recent-section entrance entrance-three" aria-labelledby="recent-heading">
+              <div class="section-heading">
+                <div><p class="section-kicker">Recent</p><h2 id="recent-heading">Activity</h2></div>
+                <button class="text-action" type="button" data-sheet="activity">See all</button>
+              </div>
+              <div class="activity-list">
+                <div class="activity-row">
+                  <span class="activity-glyph">D</span>
+                  <span><strong>DeepSeek V4 Flash</strong><small>8,420 tokens · Bot conversation</small></span>
+                  <span class="activity-value"><strong>0.18</strong><small>2 min ago</small></span>
+                </div>
+                <div class="activity-row">
+                  <span class="activity-glyph">G</span>
+                  <span><strong>GPT-5.4</strong><small>21,306 tokens · API request</small></span>
+                  <span class="activity-value"><strong>0.74</strong><small>Yesterday</small></span>
+                </div>
+                <div class="activity-row">
+                  <span class="activity-glyph">C</span>
+                  <span><strong>Claude Sonnet 4.6</strong><small>14,118 tokens · Bot conversation</small></span>
+                  <span class="activity-value"><strong>0.42</strong><small>Mon</small></span>
+                </div>
+              </div>
+            </section>
+          </section>
+
+          <section class="page" data-page="models" aria-labelledby="models-title">
+            <header class="page-heading compact-heading">
+              <div><p class="date-label">Model catalog</p><h1 id="models-title">Models</h1></div>
+            </header>
+
+            <label class="search-field">
+              <svg><use href="#icon-search" /></svg>
+              <input id="modelSearch" type="search" autocomplete="off" placeholder="Search models" aria-label="Search models" />
+              <kbd>⌘K</kbd>
+            </label>
+
+            <div class="segmented-control" id="modelFilters" aria-label="Filter models">
+              <button class="is-active" type="button" data-filter="all">All</button>
+              <button type="button" data-filter="chat">Chat</button>
+              <button type="button" data-filter="reasoning">Reasoning</button>
+              <button type="button" data-filter="media">Media</button>
+            </div>
+
+            <div class="catalog-intro">
+              <span id="modelCount">6 models</span>
+              <small>Catalog data is illustrative in this local preview.</small>
+            </div>
+            <div class="model-list" id="modelList" aria-live="polite"></div>
+          </section>
+
+          <section class="page" data-page="account" aria-labelledby="account-title">
+            <header class="page-heading compact-heading">
+              <div><p class="date-label">Personal settings</p><h1 id="account-title">Account</h1></div>
+            </header>
+
+            <section class="profile-summary">
+              <span class="profile-avatar">AL</span>
+              <div><strong>Alex L.</strong><small>@alex · Personal workspace</small></div>
+              <span class="plan-label">Standard</span>
+            </section>
+
+            <section class="settings-section" aria-labelledby="access-title">
+              <h2 id="access-title">API access</h2>
+              <div class="settings-group">
+                <button class="settings-row" type="button" data-sheet="key">
+                  <span class="settings-icon"><svg><use href="#icon-key" /></svg></span>
+                  <span><strong>API keys</strong><small>1 active key · local sample</small></span>
+                  <svg class="chevron"><use href="#icon-chevron" /></svg>
+                </button>
+                <button class="settings-row" type="button" data-sheet="docs">
+                  <span class="settings-icon"><svg><use href="#icon-book" /></svg></span>
+                  <span><strong>Developer documentation</strong><small>Endpoints and examples</small></span>
+                  <svg class="chevron"><use href="#icon-chevron" /></svg>
+                </button>
+              </div>
+            </section>
+
+            <section class="settings-section" aria-labelledby="billing-title">
+              <h2 id="billing-title">Billing</h2>
+              <div class="settings-group">
+                <button class="settings-row" type="button" data-sheet="topup">
+                  <span class="settings-icon"><svg><use href="#icon-card" /></svg></span>
+                  <span><strong>Balance & top up</strong><small>128.40 Service credits</small></span>
+                  <svg class="chevron"><use href="#icon-chevron" /></svg>
+                </button>
+              </div>
+            </section>
+
+            <section class="settings-section" aria-labelledby="preferences-title">
+              <h2 id="preferences-title">Preferences</h2>
+              <div class="settings-group">
+                <button class="settings-row" type="button" data-sheet="language">
+                  <span class="settings-icon"><svg><use href="#icon-globe" /></svg></span>
+                  <span><strong>Language</strong><small>English</small></span>
+                  <svg class="chevron"><use href="#icon-chevron" /></svg>
+                </button>
+                <button class="settings-row" type="button" id="appearanceToggle">
+                  <span class="settings-icon"><svg><use href="#icon-moon" /></svg></span>
+                  <span><strong>Appearance</strong><small id="appearanceValue">System</small></span>
+                  <span class="switch" aria-hidden="true"><i></i></span>
+                </button>
+              </div>
+            </section>
+
+            <section class="privacy-note">
+              <svg><use href="#icon-shield" /></svg>
+              <div><strong>Static frontend preview</strong><p>No network requests, authentication, payments, or real keys are used in this concept.</p></div>
+            </section>
+          </section>
+        </main>
+
+        <nav class="bottom-nav" aria-label="Primary navigation">
+          <button class="bottom-nav-item is-active" type="button" data-route="overview">
+            <svg><use href="#icon-home" /></svg><span>Overview</span>
+          </button>
+          <button class="bottom-nav-item" type="button" data-route="models">
+            <svg><use href="#icon-models" /></svg><span>Models</span>
+          </button>
+          <button class="bottom-nav-item" type="button" data-route="account">
+            <svg><use href="#icon-account" /></svg><span>Account</span>
+          </button>
+        </nav>
+      </div>
+    </div>
+
+    <dialog class="sheet" id="actionSheet" aria-labelledby="sheetTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <button class="sheet-close" type="button" data-close-sheet aria-label="Close">×</button>
+      <div id="sheetContent"></div>
+    </dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

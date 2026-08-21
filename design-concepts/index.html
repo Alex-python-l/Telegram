@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Tele API Relay Mini App 首页三套转化方案对比原型"
+    />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%232d9df1'/%3E%3Cpath d='M49 14 13 28c-2.5 1-2.4 2.4-.4 3l9.2 2.9 3.5 10.9c.5 1.2.2 1.7 1.5 1.7 1 0 1.5-.5 2-1l4.4-4.3 9.3 6.8c1.7 1 2.9.5 3.4-1.6L52 17.7c.6-2.5-1-3.6-3-2.8Z' fill='white'/%3E%3C/svg%3E" />
+    <title>Tele API Relay · 首页三案</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script defer src="./app.js"></script>
+  </head>
+  <body>
+    <header class="board-header">
+      <div>
+        <p class="board-kicker">TELE API RELAY · MINI APP REDESIGN</p>
+        <h1>首页三套转化方案</h1>
+        <p>
+          共同主张：<strong>一个 Key，调用全部主流模型</strong>；价格利益点：<strong>低至官方价 0.1×</strong>。
+        </p>
+      </div>
+      <nav class="board-nav" aria-label="查看方案">
+        <button type="button" data-jump="concept-a">A · 模型超市</button>
+        <button type="button" data-jump="concept-b">B · 任务匹配</button>
+        <button type="button" data-jump="concept-c">C · 价格冲击</button>
+      </nav>
+    </header>
+
+    <main class="concept-grid">
+      <section class="concept-column" id="concept-a" aria-labelledby="concept-a-title">
+        <header class="concept-caption">
+          <span>A</span>
+          <div>
+            <h2 id="concept-a-title">模型超市型</h2>
+            <p>最快选模型，适合已经知道自己要什么的用户</p>
+          </div>
+        </header>
+
+        <article class="phone phone-a" aria-label="方案 A 模型超市型移动端原型">
+          <div class="phone-scroll">
+            <header class="mini-topbar mini-topbar-light">
+              <a class="brand" href="#concept-a" aria-label="Tele API 首页">
+                <span class="brand-mark" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" role="img">
+                    <path d="M20.7 3.6 3.9 10.1c-1.15.46-1.14 1.1-.2 1.39L8 12.83l1.65 5.1c.2.56.1.78.7.78.47 0 .68-.21.94-.46l2.08-2.03 4.32 3.19c.8.44 1.37.21 1.57-.74L22.1 5.28c.29-1.17-.45-1.7-1.4-1.32Z" />
+                  </svg>
+                </span>
+                <span><strong>Tele API</strong><small>AI MODEL RELAY</small></span>
+              </a>
+              <button class="balance-pill" type="button" aria-label="当前余额 12.8 服务积分">
+                <i></i> 12.8
+              </button>
+            </header>
+
+            <section class="hero hero-a">
+              <div class="trust-chip"><i></i> 统一 API · 即充即用</div>
+              <h3>一个 Key，调用<br />全部主流模型</h3>
+              <p>OpenAI、Claude、Gemini、DeepSeek 等统一接入，价格低至官方的 <strong>10%</strong>。</p>
+              <div class="hero-proof" aria-label="产品优势">
+                <span><b>20+</b> 精选模型</span>
+                <span><b>0.1×</b> 低至官方价</span>
+                <span><b>99.9%</b> 服务可用</span>
+              </div>
+            </section>
+
+            <section class="market-section market-section-a" aria-labelledby="market-a-title">
+              <div class="section-heading">
+                <div>
+                  <p>MODEL MARKET</p>
+                  <h4 id="market-a-title">选择你需要的模型</h4>
+                </div>
+                <button type="button" class="text-link">全部 20+</button>
+              </div>
+              <label class="search-box">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.35-4.35m2.35-5.65a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z" /></svg>
+                <input type="search" placeholder="搜索模型、厂商或用途" data-model-search="a" />
+              </label>
+              <div class="category-row" role="group" aria-label="方案 A 模型分类" data-category-group="a">
+                <button class="category-chip active" type="button" data-category="all">精选</button>
+                <button class="category-chip" type="button" data-category="coding">编程</button>
+                <button class="category-chip" type="button" data-category="reasoning">推理</button>
+                <button class="category-chip" type="button" data-category="long">长文本</button>
+                <button class="category-chip" type="button" data-category="video">视频</button>
+              </div>
+              <div class="model-grid model-grid-a" data-model-grid="a"></div>
+              <p class="empty-state" data-empty="a" hidden>没有匹配的模型，换个关键词试试。</p>
+            </section>
+
+            <section class="key-strip key-strip-a">
+              <span class="key-icon" aria-hidden="true">KEY</span>
+              <div><strong>一次接入，随时切换模型</strong><small>兼容 OpenAI API 格式，无需重复改代码</small></div>
+              <button type="button">获取 Key</button>
+            </section>
+            <p class="price-footnote">“低至 0.1×”适用于部分模型，实际价格以模型详情与实时计费为准。</p>
+          </div>
+          <nav class="mini-bottom-nav" aria-label="方案 A 主导航">
+            <a class="active" href="#concept-a"><span>⌂</span>首页</a>
+            <a href="#concept-a"><span>◫</span>模型</a>
+            <a href="#concept-a"><span>▥</span>用量</a>
+            <a href="#concept-a"><span>◉</span>我的</a>
+          </nav>
+        </article>
+      </section>
+
+      <section class="concept-column" id="concept-b" aria-labelledby="concept-b-title">
+        <header class="concept-caption">
+          <span>B</span>
+          <div>
+            <h2 id="concept-b-title">任务匹配型</h2>
+            <p>承接频道和 Bot 带来的明确创作目的</p>
+          </div>
+        </header>
+
+        <article class="phone phone-b" aria-label="方案 B 任务匹配型移动端原型">
+          <div class="phone-scroll">
+            <header class="mini-topbar mini-topbar-dark">
+              <a class="brand" href="#concept-b" aria-label="Tele API 首页">
+                <span class="brand-mark" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" role="img"><path d="M20.7 3.6 3.9 10.1c-1.15.46-1.14 1.1-.2 1.39L8 12.83l1.65 5.1c.2.56.1.78.7.78.47 0 .68-.21.94-.46l2.08-2.03 4.32 3.19c.8.44 1.37.21 1.57-.74L22.1 5.28c.29-1.17-.45-1.7-1.4-1.32Z" /></svg>
+                </span>
+                <span><strong>Tele API</strong><small>MODEL MATCH</small></span>
+              </a>
+              <button class="avatar-button" type="button" aria-label="打开账户">S</button>
+            </header>
+
+            <section class="hero hero-b">
+              <div class="trust-chip trust-chip-dark"><i></i> 来自合作 Bot 的智能推荐</div>
+              <h3>你想创作什么？</h3>
+              <p>告诉我任务，一个 Key 就能调用全部模型，成本低至官方价的 10%。</p>
+              <label class="task-input">
+                <textarea rows="3" data-task-input placeholder="例如：我想做一个 Telegram 创作机器人">我想做一个 Telegram 创作机器人</textarea>
+                <span>描述越具体，推荐越准确</span>
+              </label>
+              <div class="scene-row" role="group" aria-label="常见任务">
+                <button type="button" data-task="我想做一个 Telegram 创作机器人">聊天机器人</button>
+                <button type="button" data-task="我需要一个能读大型代码库的 AI 编程助手">AI 编程</button>
+                <button type="button" data-task="我想批量创作自然、有品牌感的营销文章">文章创作</button>
+                <button type="button" data-task="我想通过文案和参考图生成短视频">视频生成</button>
+              </div>
+              <button class="primary-cta primary-cta-b" type="button" data-recommend>
+                为我推荐模型 <span>→</span>
+              </button>
+            </section>
+
+            <section class="recommend-section" aria-labelledby="recommend-title">
+              <div class="section-heading section-heading-dark">
+                <div><p>BEST MATCH</p><h4 id="recommend-title">最适合你的 3 个模型</h4></div>
+                <span class="match-status" data-match-status>已匹配“创作机器人”</span>
+              </div>
+              <div class="recommend-list" data-recommend-list></div>
+            </section>
+
+            <section class="mini-market" aria-labelledby="market-b-title">
+              <div class="section-heading section-heading-dark">
+                <div><p>EXPLORE ALL</p><h4 id="market-b-title">继续逛模型广场</h4></div>
+                <button type="button" class="text-link text-link-dark">查看全部</button>
+              </div>
+              <div class="category-row category-row-dark" role="group" data-category-group="b">
+                <button class="category-chip active" type="button" data-category="all">热门</button>
+                <button class="category-chip" type="button" data-category="coding">编程</button>
+                <button class="category-chip" type="button" data-category="reasoning">推理</button>
+                <button class="category-chip" type="button" data-category="video">视频</button>
+              </div>
+              <div class="model-carousel" data-model-grid="b"></div>
+              <p class="empty-state" data-empty="b" hidden>没有匹配的模型。</p>
+            </section>
+            <p class="price-footnote price-footnote-dark">推荐结果与价格倍率为交互示意；正式上线需接入官方参考价和更新时间。</p>
+          </div>
+          <nav class="mini-bottom-nav mini-bottom-nav-dark" aria-label="方案 B 主导航">
+            <a class="active" href="#concept-b"><span>⌂</span>首页</a>
+            <a href="#concept-b"><span>✦</span>发现</a>
+            <a href="#concept-b"><span>▥</span>用量</a>
+            <a href="#concept-b"><span>◉</span>我的</a>
+          </nav>
+        </article>
+      </section>
+
+      <section class="concept-column" id="concept-c" aria-labelledby="concept-c-title">
+        <header class="concept-caption">
+          <span>C</span>
+          <div>
+            <h2 id="concept-c-title">价格冲击型</h2>
+            <p>第一秒建立价格优势，再用模型榜单证明选择够多</p>
+          </div>
+        </header>
+
+        <article class="phone phone-c" aria-label="方案 C 价格冲击型移动端原型">
+          <div class="phone-scroll">
+            <header class="mini-topbar mini-topbar-warm">
+              <a class="brand" href="#concept-c" aria-label="Tele API 首页">
+                <span class="brand-mark brand-mark-warm" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" role="img"><path d="M20.7 3.6 3.9 10.1c-1.15.46-1.14 1.1-.2 1.39L8 12.83l1.65 5.1c.2.56.1.78.7.78.47 0 .68-.21.94-.46l2.08-2.03 4.32 3.19c.8.44 1.37.21 1.57-.74L22.1 5.28c.29-1.17-.45-1.7-1.4-1.32Z" /></svg>
+                </span>
+                <span><strong>Tele API</strong><small>SMARTER MODEL COST</small></span>
+              </a>
+              <button class="balance-pill balance-pill-warm" type="button">余额 12.8</button>
+            </header>
+
+            <section class="hero hero-c">
+              <div class="deal-kicker">一个 Key · 全模型 · 无需分别开户</div>
+              <div class="ratio-lockup"><strong>0.1</strong><span>×<small>低至官方价</small></span></div>
+              <h3>同样的主流模型，<br />少花 80%–90%</h3>
+              <p>官方参考 ¥100 <span>→</span> 本站低至 <strong>¥10</strong></p>
+              <div class="hero-actions">
+                <button class="primary-cta primary-cta-c" type="button">立即获取统一 Key</button>
+                <button class="secondary-cta" type="button" data-scroll-price>先看模型价格</button>
+              </div>
+              <small>部分模型适用，实际比例以模型详情为准</small>
+            </section>
+
+            <section class="price-board" id="price-board" aria-labelledby="price-board-title">
+              <div class="section-heading section-heading-warm">
+                <div><p>PRICE LEADERBOARD</p><h4 id="price-board-title">热门模型省钱榜</h4></div>
+                <span>实时更新</span>
+              </div>
+              <div class="price-list" data-price-list></div>
+            </section>
+
+            <section class="market-section market-section-c" aria-labelledby="market-c-title">
+              <div class="section-heading section-heading-warm">
+                <div><p>ALL MODELS</p><h4 id="market-c-title">按用途继续找模型</h4></div>
+                <button class="text-link text-link-warm" type="button">完整价格表</button>
+              </div>
+              <label class="search-box search-box-warm">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.35-4.35m2.35-5.65a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z" /></svg>
+                <input type="search" placeholder="搜索模型或用途" data-model-search="c" />
+              </label>
+              <div class="category-row category-row-warm" role="group" data-category-group="c">
+                <button class="category-chip active" type="button" data-category="all">全部</button>
+                <button class="category-chip" type="button" data-category="fast">高性价比</button>
+                <button class="category-chip" type="button" data-category="coding">编程</button>
+                <button class="category-chip" type="button" data-category="video">视频</button>
+              </div>
+              <div class="model-list-compact" data-model-grid="c"></div>
+              <p class="empty-state" data-empty="c" hidden>没有匹配的模型。</p>
+            </section>
+            <p class="price-footnote price-footnote-warm">设计中的官方参考价、节省比例和更新时间，需要新增比价字段后才能动态发布。</p>
+          </div>
+          <nav class="mini-bottom-nav mini-bottom-nav-warm" aria-label="方案 C 主导航">
+            <a class="active" href="#concept-c"><span>⌂</span>首页</a>
+            <a href="#concept-c"><span>↓</span>低价榜</a>
+            <a href="#concept-c"><span>▥</span>用量</a>
+            <a href="#concept-c"><span>◉</span>我的</a>
+          </nav>
+        </article>
+      </section>
+    </main>
+
+    <footer class="board-footer">
+      <strong>价格表达说明</strong>
+      <p>
+        本原型使用“低至官方价 0.1×”作为营销层级示意。生产发布前需要为每个模型接入官方输入价、官方输出价、倍率、来源与更新时间。
+      </p>
+    </footer>
+  </body>
+</html>
